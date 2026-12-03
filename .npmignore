@@ -10,6 +10,7 @@ eslint.config.cjs
 .DS_Store
 /doc/
 /test/
+abox/
 *.ts
 !*.d.ts
 tsconfig.json

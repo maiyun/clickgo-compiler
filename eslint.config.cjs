@@ -2,6 +2,9 @@
 const rules = require('@litert/eslint-plugin-recommended-rules');
 
 module.exports = [
+    {
+        ignores: ['**/abox/**'],
+    },
     ...rules.typescript,
     {
         files: [
