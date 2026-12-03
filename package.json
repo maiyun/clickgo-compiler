@@ -1,6 +1,6 @@
 {
   "name": "clickgo-compiler",
-  "version": "2.0.4",
+  "version": "2.0.5",
   "description": "Compile the source code for ClickGo Application, Control, and Theme into standalone files.",
   "type": "module",
   "keywords": [
