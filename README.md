@@ -94,46 +94,70 @@ $ clickgo --save common --theme button checkbox
 $ clickgo --save build/ --theme button
 ```
 
-## Compile Native Package
+## Build Native Desktop Packages
 
-Use the `--native` or `-n` parameter to compile the current directory into a native package. For example:
+Use `--native` or `-n` to package a ClickGo desktop application powered by **ClickGo Native**:
+
+- **Zero-Rust mode** (projects with `manifest.json` and `app/` or `web/app.cga`): automatically compiles `app/` into `app.cga`, downloads and caches the prebuilt `clickgo-native-shell` binary for the target platform, converts a single PNG icon into `.ico` / `.icns` / Linux desktop icons, and builds ready-to-distribute packages (`.deb`, `.tar.gz`, `.AppImage`, `.zip`, NSIS `.exe`, `.app`, `.dmg`).
+- **Custom Rust mode** (projects containing `Cargo.toml` or `src-tauri/Cargo.toml`): compiles `app/` into `web/app.cga`, then builds the Rust host via `cargo build --release` (or `cargo tauri build` with `--tauri`) and bundles the requested formats.
 
 ```sh
+# Package current directory for the host platform
 $ clickgo --native
-```
 
-If you are in mainland China, use the `--mirror` or `-m` parameter to download Electron from a mirror. The option applies to both native packaging and test runs. For example:
+# Cross-package zero-Rust apps into specific platforms and formats
+$ clickgo --native --platform linux --format deb,tar.gz
+$ clickgo --native --platform win --format zip,nsis
+$ clickgo --native --platform mac --arch arm64 --format dmg,zip
 
-```sh
+# Use a download mirror or a locally built universal shell binary
 $ clickgo --native --mirror cn
+$ clickgo --native --shell ./clickgo-native-shell
 ```
 
-### Linux Application Icons
+### Manifest Build Options & Icons
 
-When building with `clickgo --native --platform linux`, a single PNG configured in `build.linux.icon` (or the shared `build.icon`) is automatically resized into standard Linux desktop icon sizes. Use a square PNG of at least 256×256 pixels; 512×512 or 1024×1024 is recommended. For example:
+Add an optional `build` block to `manifest.json` (a single square PNG of 512×512 or 1024×1024 is automatically converted for all platforms and bundled into `web/icon.png` for runtime window/tray icons):
 
 ```json
 {
+    "id": "net.example.myapp",
+    "name": "My ClickGo App",
+    "version": "1.0.0",
+    "clickgo": {
+        "version": "9.0.0"
+    },
     "build": {
-        "linux": {
-            "icon": "./doc/logo.png"
-        }
+        "outDir": "release",
+        "icon": "./icon.png",
+        "description": "My ClickGo desktop application",
+        "author": "Author <dev@example.com>",
+        "categories": ["Utility"]
     }
 }
 ```
 
-Generated icons are temporary and cleaned up after packaging. The source image and project configuration are not changed. Existing icon-set directories remain supported without regeneration. This configures the installed application-list icon, not the native window's runtime icon.
+## Run Native Desktop App
 
-## Run Native Package
-
-Use the `--run` or `-r` parameter to execute the native package without compiling. For example:
+Use `--run` or `-r` to run a desktop project directory, a `web/` directory with `manifest.json`, or a standalone `.cga` file directly without manual packaging:
 
 ```sh
-$ clickgo --run ./dist/index
-$ clickgo --run ./dist/index --mirror cn
+$ clickgo --run .
+$ clickgo --run ./app.cga
+$ clickgo --run ./web --mirror cn
 ```
 
-The Electron runtime used by `--run` is stored in the current user's cache directory, so a system-wide installation of ClickGo Compiler does not require write access to the global `node_modules` directory.
+The prebuilt `clickgo-native-shell` runtime and optional user-level packagers (`appimagetool` on Linux, portable NSIS 3 on Windows) are cached automatically in the current user's cache directory (with SHA-256 verification and `--mirror cn` support), so a global installation of ClickGo Compiler requires no write access to global `node_modules`. Windows `.exe` icon/version patching (`resedit`) is bundled directly in dependencies.
+
+## Environment Diagnostics (`--doctor`)
+
+Use `--doctor` or `-d` to check toolchain readiness for both **Zero-Rust Shell Mode** and **Custom Rust Mode** and get copy-pasteable idempotent install commands for any missing OS-level build dependencies (custom Rust builds also run this preflight check automatically before invoking `cargo`):
+
+```sh
+$ clickgo --doctor
+$ clickgo --doctor --platform linux --format deb,appimage --mirror cn
+$ clickgo --doctor --platform win --format zip,nsis --tauri --mirror cn
+```
 
 ## License
 

@@ -1,0 +1,131 @@
+/** --- 支持的桌面目标平台 --- */
+export type TPlatform = 'linux' | 'win' | 'mac';
+
+/** --- 支持的 CPU 架构 --- */
+export type TArch = 'x64' | 'arm64';
+
+/** --- 支持的输出安装包格式 --- */
+export type TFormat = 'deb' | 'tar.gz' | 'appimage' | 'zip' | 'nsis' | 'dmg' | 'app' | 'dir' | 'tauri';
+
+/** --- manifest.json 中可选的桌面打包构建配置 --- */
+export interface INativeBuildConfig {
+    'outDir'?: string;
+    'appSrc'?: string;
+    'webDir'?: string;
+    'icon'?: string;
+    'description'?: string;
+    'author'?: string;
+    'categories'?: string[];
+    'shellVersion'?: string;
+    'binaryName'?: string;
+    'targets'?: Partial<Record<TPlatform, TFormat[]>>;
+}
+
+/** --- manifest.json 中可选的 ClickGo 运行时配置 --- */
+export interface INativeClickGoConfig {
+    'version'?: string;
+    'cdn'?: string;
+    'url'?: string;
+}
+
+/** --- ClickGo Native 清单（manifest.json）结构 --- */
+export interface INativeManifest {
+    'id': string;
+    'name': string;
+    'version'?: string;
+    'entry'?: string;
+    'app'?: string;
+    'icon'?: string;
+    'clickgo'?: INativeClickGoConfig;
+    'build'?: INativeBuildConfig;
+    [key: string]: any;
+}
+
+/** --- clickgo --native 打包参数 --- */
+export interface INativeBuildOptions {
+    /** --- 项目目录或 manifest.json 所在目录，默认当前工作目录 --- */
+    'projectDir'?: string;
+    /** --- 目标平台（默认当前宿主平台） --- */
+    'platform'?: string;
+    /** --- 目标 CPU 架构（默认当前宿主架构） --- */
+    'arch'?: string;
+    /** --- 指定输出格式列表（逗号分隔或数组），缺省取 manifest.build.targets 或平台默认 --- */
+    'format'?: string | string[];
+    /** --- 输出目录（覆盖 manifest.build.outDir，默认 release） --- */
+    'outDir'?: string;
+    /** --- 覆盖应用图标（PNG 路径） --- */
+    'icon'?: string;
+    /** --- 指定本地预编译通用壳二进制路径（跳过网络下载） --- */
+    'shellPath'?: string;
+    /** --- 指定通用壳版本号（覆盖默认版本） --- */
+    'shellVersion'?: string;
+    /** --- 下载镜像地址或代号 --- */
+    'mirror'?: string;
+    /** --- Rust 自定义项目是否强制走 cargo tauri build --- */
+    'useTauri'?: boolean;
+}
+
+/** --- clickgo --run 本地运行参数 --- */
+export interface INativeRunOptions {
+    /** --- 目标路径：项目目录、web 目录或单个 .cga 文件 --- */
+    'target': string;
+    /** --- 本地预编译通用壳路径 --- */
+    'shellPath'?: string;
+    /** --- 通用壳版本 --- */
+    'shellVersion'?: string;
+    /** --- 下载镜像 --- */
+    'mirror'?: string;
+    /** --- 额外静态挂载（prefix=path） --- */
+    'mounts'?: string[];
+}
+
+/** --- 打包完成返回的产物清单 --- */
+export interface INativeBuildResult {
+    'mode': 'shell' | 'rust-tauri' | 'rust-cargo';
+    'platform': TPlatform;
+    'arch': TArch;
+    'outDir': string;
+    'artifacts': string[];
+}
+
+/** --- 工具链诊断单项状态 --- */
+export type TDoctorStatus = 'ok' | 'auto' | 'missing' | 'unsupported';
+
+/** --- Linux 发行版家族 --- */
+export type TLinuxDistro = 'debian' | 'redhat' | 'arch' | 'suse' | 'unknown';
+
+/** --- 工具链诊断单项结果 --- */
+export interface IDoctorItem {
+    'id': string;
+    'category': 'shell' | 'packager' | 'rust';
+    'label': string;
+    'status': TDoctorStatus;
+    'detail': string;
+    'installCmd'?: string;
+}
+
+/** --- clickgo --doctor 诊断参数 --- */
+export interface IDoctorOptions {
+    'platform'?: string;
+    'arch'?: string;
+    'format'?: string | string[];
+    'mirror'?: string;
+    'shellPath'?: string;
+    'shellVersion'?: string;
+    'useTauri'?: boolean;
+}
+
+/** --- clickgo --doctor 完整环境诊断报告 --- */
+export interface IDoctorReport {
+    'hostPlatform': TPlatform;
+    'hostArch': TArch;
+    'linuxDistro'?: TLinuxDistro;
+    'targetPlatform': TPlatform;
+    'targetArch': TArch;
+    'targetFormats': TFormat[];
+    'mirror'?: string;
+    'shellReady': boolean;
+    'rustReady': boolean;
+    'items': IDoctorItem[];
+    'installCommands': string[];
+}

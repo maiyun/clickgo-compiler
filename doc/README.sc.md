@@ -94,46 +94,70 @@ $ clickgo --save common --theme button checkbox
 $ clickgo --save build/ --theme button
 ```
 
-## 编译 native 包
+## 打包 native 桌面应用
 
-使用 `--native` 或 `-n` 参数将当前目录编译为 native 包，例如：
+使用 `--native` 或 `-n` 参数基于 **ClickGo Native** 打包桌面安装包：
+
+- **免 Rust 通用壳模式**（项目包含 `manifest.json` 与 `app/` 或 `web/app.cga`）：自动将 `app/` 编译为 `app.cga`，下载并缓存目标平台的预编译 `clickgo-native-shell` 通用壳，自动将单张 PNG 转换为 `.ico` / `.icns` / Linux 桌面图标，直接产出 `.deb`、`.tar.gz`、`.AppImage`、`.zip`、NSIS `.exe`、`.app`、`.dmg` 等格式。
+- **自定义 Rust 项目模式**（项目包含 `Cargo.toml` 或 `src-tauri/Cargo.toml`）：先自动编译 `app/` 为 `web/app.cga`，再通过 `cargo build --release`（或携带 `--tauri` 走 `cargo tauri build`）编译并打成目标格式安装包。
 
 ```sh
+# 按当前平台默认格式打包当前目录
 $ clickgo --native
-```
 
-如果你在中国大陆，请使用 `--mirror` 或 `-m` 参数从镜像下载 Electron。该参数同时适用于 native 打包和测试运行，例如：
+# 跨平台指定目标与输出格式（免 Rust 即可跨端出包）
+$ clickgo --native --platform linux --format deb,tar.gz
+$ clickgo --native --platform win --format zip,nsis
+$ clickgo --native --platform mac --arch arm64 --format dmg,zip
 
-```sh
+# 使用下载镜像或本地预编译通用壳二进制
 $ clickgo --native --mirror cn
+$ clickgo --native --shell ./clickgo-native-shell
 ```
 
-### Linux 应用图标
+### 清单打包配置与图标
 
-使用 `clickgo --native --platform linux` 打包时，`build.linux.icon` 或共享的 `build.icon` 配置为单张 PNG 即可自动生成 Linux 桌面所需的多尺寸图标。原图必须为至少 256×256 的正方形，推荐 512×512 或 1024×1024。例如：
+在 `manifest.json` 中按需补充 `build` 字段即可；只需提供一张 512×512 或 1024×1024 正方形 PNG，打包器会自动生成三端安装包图标并同步写入 `web/icon.png` 供运行时窗体和托盘使用：
 
 ```json
 {
+    "id": "net.example.myapp",
+    "name": "My ClickGo App",
+    "version": "1.0.0",
+    "clickgo": {
+        "version": "9.0.0"
+    },
     "build": {
-        "linux": {
-            "icon": "./doc/logo.png"
-        }
+        "outDir": "release",
+        "icon": "./icon.png",
+        "description": "我的 ClickGo 桌面应用",
+        "author": "Author <dev@example.com>",
+        "categories": ["Utility"]
     }
 }
 ```
 
-生成的图标为临时文件，打包结束后清理，不修改原图和项目配置。已有图标目录仍直接使用，不会重新生成。这配置的是安装后的应用列表图标，不是 Native 窗口运行时的图标。
+## 运行 native 桌面应用
 
-## 执行 native 包
-
-使用 `--run` 或 `-r` 参数在不编译的情况下执行 native 包，例如：
+使用 `--run` 或 `-r` 参数直接运行桌面项目目录、含 `manifest.json` 的 `web/` 目录或单个 `.cga` 文件：
 
 ```sh
-$ clickgo --run ./dist/index
-$ clickgo --run ./dist/index --mirror cn
+$ clickgo --run .
+$ clickgo --run ./app.cga
+$ clickgo --run ./web --mirror cn
 ```
 
-`--run` 使用的 Electron 运行时会保存在当前用户的缓存目录中，因此全局安装 ClickGo Compiler 时不需要对全局 `node_modules` 目录拥有写权限。
+`--run` 与 `--native` 所需的预编译 `clickgo-native-shell`、Linux `appimagetool` 以及 Windows 便携版 NSIS 都会按需自动下载并缓存到当前用户缓存目录中（附带 SHA-256 校验与 `--mirror cn` 镜像加速），Windows `.exe` 图标/版本写入（`resedit`）已内置为正式依赖，全局安装 ClickGo Compiler 无需对全局 `node_modules` 拥有写权限。
+
+## 环境体检（`--doctor`）
+
+使用 `--doctor` 或 `-d` 可随时检查当前机器对**免 Rust 通用壳模式**和**自定义 Rust 模式**的就绪状态；若缺少系统级编译依赖（如 Rust、Linux GTK/WebKit 开发包、Xcode CLT、MSVC 或跨端 `makensis`），会按当前系统直接给出可复制执行的**幂等安装命令**（执行自定义 Rust 打包前也会自动运行前置体检）：
+
+```sh
+$ clickgo --doctor
+$ clickgo --doctor --platform linux --format deb,appimage --mirror cn
+$ clickgo --doctor --platform win --format zip,nsis --tauri --mirror cn
+```
 
 ## 许可
 

@@ -1,34 +1,49 @@
 {
   "name": "clickgo-compiler",
-  "version": "2.0.5",
-  "description": "Compile the source code for ClickGo Application, Control, and Theme into standalone files.",
+  "version": "3.0.0",
+  "description": "Compile the source code for ClickGo Application, Control, Theme, and Native desktop packages.",
   "type": "module",
+  "homepage": "https://github.com/maiyun/clickgo-compiler#readme",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/maiyun/clickgo-compiler.git"
+  },
+  "bugs": {
+    "url": "https://github.com/maiyun/clickgo-compiler/issues"
+  },
+  "engines": {
+    "node": ">=20.19.5"
+  },
   "keywords": [
-    "package",
-    "downloader",
-    "clone"
+    "clickgo",
+    "compiler",
+    "desktop",
+    "tauri",
+    "packager"
   ],
   "author": "hanguoshuai",
   "license": "Apache-2.0",
   "bin": {
     "clickgo": "./bin/clickgo.js"
   },
+  "scripts": {
+    "build": "tsc",
+    "lint": "eslint \"**/*.ts\" --format stylish",
+    "test": "node test/native-packager.mjs",
+    "check": "tsc --noEmit --pretty false && npm run lint && npm test"
+  },
   "devDependencies": {
     "@litert/eslint-plugin-rules": "^0.3.1",
     "@types/clean-css": "^4.2.11",
     "@types/node": "^25.5.2",
-    "@types/yargs": "^17.0.33",
     "typescript": "^6.0.2"
   },
   "dependencies": {
-    "@electron-internal/extract-zip": "^1.0.1",
-    "@electron/get": "^5.0.0",
     "clean-css": "^5.3.3",
-    "commander": "^14.0.1",
-    "electron": "^44.3.0",
-    "electron-builder": "^26.15.3",
+    "commander": "^14.0.3",
     "javascript-obfuscator": "^5.7.0",
     "jszip": "^3.10.1",
+    "resedit": "^3.1.1",
     "rollup": "^4.60.1",
     "terser": "^5.46.1"
   }

@@ -1,0 +1,326 @@
+import assert from 'node:assert/strict';
+import * as cp from 'node:child_process';
+import * as fs from 'node:fs/promises';
+import * as os from 'node:os';
+import * as path from 'node:path';
+import JSZip from 'jszip';
+import {
+    assertRustPreflightReady,
+    buildDownloadCandidates,
+    buildIcnsFromPng,
+    buildIcoFromPng,
+    buildNative,
+    createTarGz,
+    extractTarGz,
+    extractZip,
+    findExistingAppImageTool,
+    findExistingMakensis,
+    formatDoctorReport,
+    getLinuxSystemDepsInstallCommand,
+    getNsisInstallCommand,
+    getRustupInstallCommand,
+    inspectEnvironment,
+    parseFormats,
+    parseLinuxDistro,
+    readPngInfo,
+} from '../native.js';
+
+const tmpRoot = await fs.mkdtemp(path.join(os.tmpdir(), 'clickgo-compiler-test-'));
+
+try {
+    // 1) Prepare a minimal synthetic valid 512x512 PNG header fixture (or use real icon if available).
+    const demoIcon = '/home/yunboo/lshare/clickgo-native/examples/demo/icons/icon.png';
+    let iconPath = path.join(tmpRoot, 'icon.png');
+    try {
+        await fs.copyFile(demoIcon, iconPath);
+    }
+    catch {
+        // Fallback minimal PNG header (valid signature + IHDR 512x512)
+        const fakePng = Buffer.alloc(33, 0);
+        Buffer.from([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]).copy(fakePng, 0);
+        fakePng.writeUInt32BE(13, 8);
+        fakePng.write('IHDR', 12, 'ascii');
+        fakePng.writeUInt32BE(512, 16);
+        fakePng.writeUInt32BE(512, 20);
+        await fs.writeFile(iconPath, fakePng);
+    }
+
+    // 2) Verify PNG -> ICO and PNG -> ICNS conversion
+    const pngInfo = await readPngInfo(iconPath);
+    assert.ok(pngInfo.width > 0 && pngInfo.height > 0);
+    const ico = buildIcoFromPng(pngInfo);
+    assert.equal(ico.readUInt16LE(0), 0);
+    assert.equal(ico.readUInt16LE(2), 1);
+    assert.equal(ico.readUInt16LE(4), 1);
+    assert.equal(ico.readUInt32LE(14), pngInfo.buffer.length);
+    assert.ok(ico.subarray(22, 30).equals(pngInfo.buffer.subarray(0, 8)));
+
+    const icns = buildIcnsFromPng(pngInfo);
+    assert.equal(icns.subarray(0, 4).toString('ascii'), 'icns');
+    assert.equal(icns.readUInt32BE(4), icns.length);
+    assert.ok(['ic08', 'ic09', 'ic10'].includes(icns.subarray(8, 12).toString('ascii')));
+
+    // 3) Verify pure-TS tar.gz roundtrip & traversal rejection
+    const tgzPath = path.join(tmpRoot, 'sample.tar.gz');
+    const tgzBuf = createTarGz([
+        { 'path': 'pkg', 'type': 'dir', 'mode': 0o755 },
+        { 'path': 'pkg/run', 'type': 'file', 'mode': 0o755, 'content': Buffer.from('#!/bin/sh\necho ok\n') },
+    ]);
+    await fs.writeFile(tgzPath, tgzBuf);
+    const tgzOut = path.join(tmpRoot, 'tgz-out');
+    await extractTarGz(tgzPath, tgzOut);
+    assert.equal(await fs.readFile(path.join(tgzOut, 'pkg', 'run'), 'utf8'), '#!/bin/sh\necho ok\n');
+    const runStat = await fs.stat(path.join(tgzOut, 'pkg', 'run'));
+    assert.ok((runStat.mode & 0o111) !== 0, 'extracted executable must preserve +x mode');
+
+    const badTgz = path.join(tmpRoot, 'bad.tar.gz');
+    await fs.writeFile(badTgz, createTarGz([
+        { 'path': '../escape.txt', 'type': 'file', 'mode': 0o644, 'content': Buffer.from('nope') },
+    ]));
+    await assert.rejects(() => extractTarGz(badTgz, path.join(tmpRoot, 'bad-out')), /Unsafe tar entry/);
+
+    // Verify backslash path traversal rejection in both tar.gz and zip
+    const badWinTgz = path.join(tmpRoot, 'bad-win.tar.gz');
+    await fs.writeFile(badWinTgz, createTarGz([
+        { 'path': '..\\escape.txt', 'type': 'file', 'mode': 0o644, 'content': Buffer.from('nope') },
+    ]));
+    await assert.rejects(() => extractTarGz(badWinTgz, path.join(tmpRoot, 'bad-win-out')), /Unsafe tar entry/);
+
+    const badZip = new JSZip();
+    badZip.file('..\\escape.txt', 'nope');
+    const badZipPath = path.join(tmpRoot, 'bad.zip');
+    await fs.writeFile(badZipPath, await badZip.generateAsync({ 'type': 'nodebuffer' }));
+    await assert.rejects(() => extractZip(badZipPath, path.join(tmpRoot, 'bad-zip-out')), /Unsafe zip entry/);
+
+    // Verify unified format alias normalization (exe -> nsis, tgz -> tar.gz)
+    assert.deepEqual(parseFormats('exe,tgz,zip', 'win'), ['nsis', 'tar.gz', 'zip']);
+
+    // 4) Build zero-Rust test project and package for Linux (.deb + .tar.gz + dir), Windows (.zip), macOS (.app + .zip)
+    const projDir = path.join(tmpRoot, 'sample-app');
+    const webDir = path.join(projDir, 'web');
+    await fs.mkdir(webDir, { 'recursive': true });
+    await fs.copyFile(iconPath, path.join(projDir, 'icon.png'));
+    await fs.writeFile(path.join(webDir, 'app.cga'), Buffer.from('-CGA-dummy-payload'));
+    await fs.writeFile(path.join(webDir, 'manifest.json'), JSON.stringify({
+        'id': 'net.maiyun.sample',
+        'name': 'ClickGo Sample App',
+        'version': '1.2.3-beta.1',
+        'app': 'app.cga',
+        'window': { 'frame': false, 'width': 1000, 'height': 680 },
+        'build': {
+            'description': 'Zero-Rust ClickGo Native test app',
+            'author': 'ClickGo Team <dev@maiyun.net>',
+            'categories': ['Development', 'Utility'],
+        },
+    }, null, 2));
+
+    // Lightweight executable fixture keeps `npm test` sub-second across all platforms.
+    const shellBin = path.join(tmpRoot, 'clickgo-native-shell');
+    await fs.writeFile(shellBin, Buffer.from('#!/bin/sh\nexit 0\n'));
+    await fs.chmod(shellBin, 0o755);
+
+    const outDir = path.join(tmpRoot, 'release');
+
+    // 4a) Linux .deb + .tar.gz + dir
+    const linuxRes = await buildNative({
+        'projectDir': projDir,
+        'platform': 'linux',
+        'arch': 'x64',
+        'format': 'deb,tar.gz,dir',
+        'outDir': outDir,
+        'shellPath': shellBin,
+    });
+    assert.equal(linuxRes.mode, 'shell');
+    assert.equal(linuxRes.artifacts.length, 3);
+    const debFile = linuxRes.artifacts.find((f) => f.endsWith('.deb'));
+    assert.ok(debFile, 'expected .deb artifact');
+
+    // Verify .deb structure with real dpkg-deb when available
+    const dpkgInfo = cp.spawnSync('dpkg-deb', ['--info', debFile], { 'encoding': 'utf8' });
+    if (dpkgInfo.status === 0) {
+        assert.match(dpkgInfo.stdout, /Package:\s+sample/);
+        assert.match(dpkgInfo.stdout, /Version:\s+1\.2\.3~beta\.1/);
+        assert.match(dpkgInfo.stdout, /Architecture:\s+amd64/);
+        assert.match(dpkgInfo.stdout, /libgtk-3-0t64 \| libgtk-3-0/);
+        const dpkgContents = cp.spawnSync('dpkg-deb', ['--contents', debFile], { 'encoding': 'utf8' });
+        assert.equal(dpkgContents.status, 0, dpkgContents.stderr);
+        assert.match(dpkgContents.stdout, /\/usr\/lib\/sample\/sample/);
+        assert.match(dpkgContents.stdout, /\/usr\/lib\/sample\/web\/app\.cga/);
+        assert.match(dpkgContents.stdout, /\/usr\/lib\/sample\/web\/icon\.png/);
+        assert.match(dpkgContents.stdout, /\/usr\/bin\/sample -> \/usr\/lib\/sample\/sample/);
+        assert.match(dpkgContents.stdout, /\/usr\/share\/applications\/sample\.desktop/);
+        assert.match(dpkgContents.stdout, /\/usr\/share\/icons\/hicolor\/.*\/apps\/sample\.png/);
+        console.log('dpkg-deb verified pure-TS .deb package cleanly.');
+    }
+
+    // 4b) Windows .zip
+    const winRes = await buildNative({
+        'projectDir': projDir,
+        'platform': 'win',
+        'arch': 'x64',
+        'format': 'zip',
+        'outDir': outDir,
+        'shellPath': shellBin,
+    });
+    assert.equal(winRes.artifacts.length, 1);
+    const winZip = await JSZip.loadAsync(await fs.readFile(winRes.artifacts[0]));
+    const winNames = Object.keys(winZip.files);
+    assert.ok(winNames.some((n) => n.endsWith('/sample.exe')));
+    assert.ok(winNames.some((n) => n.endsWith('/sample.ico')));
+    assert.ok(winNames.some((n) => n.endsWith('/web/app.cga')));
+    assert.ok(winNames.some((n) => n.endsWith('/web/manifest.json')));
+
+    // 4c) macOS .app + .zip
+    const macRes = await buildNative({
+        'projectDir': projDir,
+        'platform': 'mac',
+        'arch': 'arm64',
+        'format': 'app,zip',
+        'outDir': outDir,
+        'shellPath': shellBin,
+    });
+    assert.equal(macRes.artifacts.length, 2);
+    const appDir = macRes.artifacts.find((f) => f.endsWith('.app'));
+    const plist = await fs.readFile(path.join(appDir, 'Contents', 'Info.plist'), 'utf8');
+    assert.match(plist, /<string>net\.maiyun\.sample<\/string>/);
+    assert.match(plist, /<string>icon\.icns<\/string>/);
+    assert.ok((await fs.stat(path.join(appDir, 'Contents', 'Resources', 'icon.icns'))).size > 20);
+    assert.ok((await fs.stat(path.join(appDir, 'Contents', 'Resources', 'web', 'app.cga'))).size > 0);
+
+    // 5) Verify mirror candidate resolution, distro parsing, idempotent install commands, tool overrides & doctor
+    const officialUrl = 'https://github.com/maiyun/clickgo-native/releases/download/v4.0.0/clickgo-native-shell-linux-x64.tar.gz';
+    assert.deepEqual(buildDownloadCandidates({ 'officialUrl': officialUrl }), [officialUrl]);
+    const cnUrls = buildDownloadCandidates({ 'officialUrl': officialUrl, 'mirror': 'cn' });
+    assert.ok(cnUrls.length >= 3 && cnUrls[cnUrls.length - 1] === officialUrl);
+    assert.deepEqual(
+        buildDownloadCandidates({
+            'officialUrl': officialUrl,
+            'mirror': 'https://cdn.example.com/native/',
+            'customMirrorPath': 'v4.0.0/clickgo-native-shell-linux-x64.tar.gz',
+        }),
+        ['https://cdn.example.com/native/v4.0.0/clickgo-native-shell-linux-x64.tar.gz']
+    );
+
+    assert.equal(parseLinuxDistro('ID=ubuntu\nID_LIKE=debian\n'), 'debian');
+    assert.equal(parseLinuxDistro('ID=fedora\n'), 'redhat');
+    assert.equal(parseLinuxDistro('ID=arch\n'), 'arch');
+    assert.equal(parseLinuxDistro('ID="opensuse-tumbleweed"\n'), 'suse');
+    assert.equal(parseLinuxDistro('ID=alpine\n'), 'unknown');
+
+    assert.match(getRustupInstallCommand('linux', 'cn'), /rsproxy\.cn/);
+    assert.match(getRustupInstallCommand('linux'), /sh\.rustup\.rs/);
+    assert.match(getRustupInstallCommand('win'), /winget install/);
+    assert.match(getNsisInstallCommand('linux', 'debian'), /apt-get install -y nsis/);
+    assert.match(getNsisInstallCommand('mac'), /brew install makensis/);
+    assert.match(
+        getLinuxSystemDepsInstallCommand('debian', ['cc', 'webkit2gtk', 'appindicator']),
+        /sudo apt-get update && sudo apt-get install -y build-essential libwebkit2gtk-4\.1-dev libayatana-appindicator3-dev/
+    );
+    assert.match(
+        getLinuxSystemDepsInstallCommand('arch', ['pkg-config', 'gtk3']),
+        /sudo pacman -S --needed --noconfirm pkgconf gtk3/
+    );
+
+    // Tool env override checks
+    const prevAppImg = process.env.CLICKGO_APPIMAGETOOL_BIN;
+    const prevNsis = process.env.CLICKGO_MAKENSIS_BIN;
+    try {
+        process.env.CLICKGO_APPIMAGETOOL_BIN = shellBin;
+        process.env.CLICKGO_MAKENSIS_BIN = shellBin;
+        const foundAppImg = await findExistingAppImageTool('x64');
+        const foundNsis = await findExistingMakensis();
+        assert.equal(foundAppImg?.bin, shellBin);
+        assert.equal(foundNsis?.bin, shellBin);
+    }
+    finally {
+        if (prevAppImg === undefined) {
+            delete process.env.CLICKGO_APPIMAGETOOL_BIN;
+        }
+        else {
+            process.env.CLICKGO_APPIMAGETOOL_BIN = prevAppImg;
+        }
+        if (prevNsis === undefined) {
+            delete process.env.CLICKGO_MAKENSIS_BIN;
+        }
+        else {
+            process.env.CLICKGO_MAKENSIS_BIN = prevNsis;
+        }
+    }
+
+    // Doctor report formatting & preflight error check
+    const docReport = await inspectEnvironment({
+        'platform': 'win',
+        'arch': 'x64',
+        'format': 'zip,nsis',
+        'mirror': 'cn',
+    });
+    assert.equal(docReport.shellReady, true);
+    const docText = formatDoctorReport(docReport);
+    assert.match(docText, /ClickGo Native Toolchain Doctor/);
+    assert.match(docText, /Zero-Rust Shell Mode/);
+
+    // Verify root-manifest layout excludes ClickGo app source (app/ and any sibling source dir), output dir (release/), and VCS/dev files
+    const flatProjDir = path.join(tmpRoot, 'flat-app');
+    await fs.mkdir(path.join(flatProjDir, 'app'), { 'recursive': true });
+    await fs.mkdir(path.join(flatProjDir, 'extra-app'), { 'recursive': true });
+    await fs.mkdir(path.join(flatProjDir, 'release'), { 'recursive': true });
+    await fs.mkdir(path.join(flatProjDir, '.git'), { 'recursive': true });
+    await fs.writeFile(path.join(flatProjDir, 'app', 'config.json'), JSON.stringify({
+        'id': 'net.maiyun.flat',
+        'name': 'Flat Demo',
+        'ver': 1,
+        'version': '1.0',
+        'author': 'clickgo',
+        'main': '/package/app',
+    }, null, 2));
+    await fs.writeFile(path.join(flatProjDir, 'app', 'app.js'), 'export default class App {}\n');
+    await fs.writeFile(path.join(flatProjDir, 'extra-app', 'config.json'), JSON.stringify({
+        'id': 'net.maiyun.extra',
+        'name': 'Extra Demo',
+    }, null, 2));
+    await fs.writeFile(path.join(flatProjDir, 'extra-app', 'app.js'), 'export default class Extra {}\n');
+    await fs.writeFile(path.join(flatProjDir, 'release', 'stale.deb'), 'stale-artifact');
+    await fs.writeFile(path.join(flatProjDir, '.git', 'HEAD'), 'ref: refs/heads/main\n');
+    await fs.writeFile(path.join(flatProjDir, '.env'), 'SECRET_KEY=top-secret\n');
+    await fs.writeFile(path.join(flatProjDir, '.npmrc'), '//registry.npmjs.org/:_authToken=npm_secret\n');
+    await fs.writeFile(path.join(flatProjDir, 'signing.pem'), '-----BEGIN PRIVATE KEY-----\n');
+    await fs.writeFile(path.join(flatProjDir, 'package.json'), '{"name":"flat"}\n');
+    await fs.writeFile(path.join(flatProjDir, 'manifest.json'), JSON.stringify({
+        'id': 'net.maiyun.flat',
+        'name': 'Flat App',
+        'version': '1.0.0',
+        'app': 'app.cga',
+    }, null, 2));
+    const flatRes = await buildNative({
+        'projectDir': flatProjDir,
+        'platform': 'linux',
+        'arch': 'x64',
+        'format': 'dir',
+        'shellPath': shellBin,
+    });
+    const flatWebDir = path.join(flatRes.artifacts[0], 'web');
+    assert.equal(await fs.stat(path.join(flatWebDir, 'app.cga')).then(() => true).catch(() => false), true, 'compiled app.cga must be packaged');
+    assert.equal(await fs.stat(path.join(flatWebDir, 'manifest.json')).then(() => true).catch(() => false), true, 'manifest.json must be packaged');
+    assert.equal(await fs.stat(path.join(flatWebDir, 'app')).then(() => true).catch(() => false), false, 'ClickGo app/ source dir must NOT be packaged');
+    assert.equal(await fs.stat(path.join(flatWebDir, 'extra-app')).then(() => true).catch(() => false), false, 'Sibling ClickGo source dir must NOT be packaged');
+    assert.equal(await fs.stat(path.join(flatWebDir, 'release')).then(() => true).catch(() => false), false, 'output release/ dir must NOT be packaged');
+    assert.equal(await fs.stat(path.join(flatWebDir, '.git')).then(() => true).catch(() => false), false, '.git/ dir must NOT be packaged');
+    assert.equal(await fs.stat(path.join(flatWebDir, '.env')).then(() => true).catch(() => false), false, '.env must NOT be packaged');
+    assert.equal(await fs.stat(path.join(flatWebDir, '.npmrc')).then(() => true).catch(() => false), false, '.npmrc must NOT be packaged');
+    assert.equal(await fs.stat(path.join(flatWebDir, 'signing.pem')).then(() => true).catch(() => false), false, 'private key .pem must NOT be packaged');
+    assert.equal(await fs.stat(path.join(flatWebDir, 'package.json')).then(() => true).catch(() => false), false, 'root package.json must NOT be packaged');
+
+    // Verify preflight catches missing cross target or missing cargo-tauri cleanly with actionable install commands
+    const tauriProbe = cp.spawnSync('cargo', ['tauri', '--version'], { 'stdio': 'ignore' });
+    if (tauriProbe.status !== 0) {
+        await assert.rejects(
+            () => assertRustPreflightReady({ 'platform': 'linux', 'arch': 'x64', 'useTauri': true }),
+            /cargo install tauri-cli --locked/
+        );
+    }
+
+    console.log('All clickgo-compiler zero-Electron native packager & doctor checks passed (Linux .deb/.tar.gz/dir, Win .zip, macOS .app/.zip, ICO/ICNS, doctor/preflight).');
+}
+finally {
+    await fs.rm(tmpRoot, { 'recursive': true, 'force': true });
+}

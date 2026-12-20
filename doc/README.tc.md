@@ -94,42 +94,36 @@ $ clickgo --save common --theme button checkbox
 $ clickgo --save build/ --theme button
 ```
 
-## 編譯 native 包
+## 打包 native 桌面應用
 
-使用 `--native` 或 `-n` 參數將當前目錄編譯為 native 包，例如：
+使用 `--native` 或 `-n` 參數基於 **ClickGo Native** 打包桌面安裝包。純前端 `.cga` 專案免安裝 Rust 即可透過預編譯通用殼輸出 `.deb`、`.tar.gz`、`.zip`、NSIS `.exe`、`.app`、`.dmg`；含 `Cargo.toml` 的自訂 Rust 專案則自動聯動 `cargo build --release` 或 `cargo tauri build`。
 
 ```sh
 $ clickgo --native
-```
-
-如果你在中國大陸，請使用 `--mirror` 或 `-m` 參數使用鏡像進行打包，例如：
-
-```sh
+$ clickgo --native --platform linux --format deb,tar.gz
+$ clickgo --native --platform win --format zip,nsis
+$ clickgo --native --platform mac --arch arm64 --format dmg,zip
 $ clickgo --native --mirror cn
 ```
 
-### Linux 應用程式圖示
+在 `manifest.json` 的 `build` 中配置單張 512×512 或 1024×1024 PNG 圖示，打包器會自動轉換為三端安裝包與執行時圖示。
 
-使用 `clickgo --native --platform linux` 打包時，將 `build.linux.icon` 或共用的 `build.icon` 設為單張 PNG，即會自動產生 Linux 桌面所需的多尺寸圖示。原圖必須為至少 256×256 的正方形，建議 512×512 或 1024×1024。例如：
+## 執行 native 桌面應用
 
-```json
-{
-    "build": {
-        "linux": {
-            "icon": "./doc/logo.png"
-        }
-    }
-}
-```
-
-產生的圖示為暫存檔案，打包結束後清理，不修改原圖或專案設定。現有圖示目錄仍直接使用，不會重新產生。這設定的是安裝後的應用程式列表圖示，而非 Native 視窗執行時的圖示。
-
-## 執行 native 包
-
-使用 `--run` 或 `-r` 參數在不編譯的情況下執行 native 包，例如：
+使用 `--run` 或 `-r` 參數直接執行專案目錄、`web/` 目錄或單個 `.cga` 檔案：
 
 ```sh
-$ clickgo --run ./dist/index
+$ clickgo --run .
+$ clickgo --run ./app.cga
+```
+
+## 環境診斷（`--doctor`）
+
+使用 `--doctor` 或 `-d` 檢查免 Rust 通用殼模式與自訂 Rust 模式的工具鏈就緒狀態，缺失系統級編譯依賴時自動輸出對應目前作業系統的一鍵冪等安裝指令（自訂 Rust 打包前亦會自動執行前置檢查）：
+
+```sh
+$ clickgo --doctor
+$ clickgo --doctor --platform win --format zip,nsis --mirror cn
 ```
 
 ## 許可

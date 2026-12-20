@@ -94,42 +94,66 @@ $ clickgo --save common --theme button checkbox
 $ clickgo --save build/ --theme button
 ```
 
-## 네이티브 패키지 컴파일
+## 네이티브 데스크톱 패키지 컴파일
 
-`--native` 또는 `-n` 매개변수를 사용하여 현재 디렉토리를 네이티브 패키지로 컴파일합니다. 예시:
+`--native` 또는 `-n` 매개변수를 사용하여 현재 디렉토리(또는 지정된 디렉토리)를 **ClickGo Native** 기반 네이티브 데스크톱 패키지로 컴파일합니다. Rust 환경 유무에 따라 두 가지 모드를 자동으로 지원합니다:
+
+- **Rust 불필요 범용 셸 모드**(프로젝트에 `Cargo.toml`이 없는 경우): `app/` 소스가 있으면 자동으로 `web/app.cga`로 컴파일한 뒤, 미리 빌드된 `clickgo-native-shell` 셸 바이너리를 가져와 아이콘·메타데이터·`web/` 리소스를 조립하여 설치 패키지(`.deb`, `.tar.gz`, `.AppImage`, `.zip`, NSIS `.exe`, `.app`, `.dmg`, `dir`)를 생성합니다.
+- **사용자 정의 Rust 프로젝트 모드**(프로젝트에 `Cargo.toml` 또는 `src-tauri/Cargo.toml`이 있는 경우): 먼저 `app/`을 `web/app.cga`로 컴파일한 뒤 `cargo build --release`로 사용자 정의 Rust 호스트를 빌드하여 지정한 포맷으로 패키징하거나, `--tauri`(`--format tauri`)를 전달해 `cargo tauri build`를 호출할 수 있습니다.
+
+예시:
 
 ```sh
 $ clickgo --native
+$ clickgo --native ./my-app --platform linux --format deb,tar.gz
+$ clickgo --native ./my-app --platform win --arch x64 --format zip,nsis
+$ clickgo --native ./my-app --platform mac --arch arm64 --format dmg,zip
+$ clickgo --native ./my-app --shell ./clickgo-native-shell --save ./dist-native
+$ clickgo --native ./my-rust-app --tauri
 ```
 
-중국 본토에 있는 경우 `--mirror` 또는 `-m` 매개변수를 사용하여 미러를 사용하여 패키징합니다. 예시:
+중국 본토에서 미리 빌드된 셸을 다운로드할 때 `--mirror` 또는 `-m` 매개변수로 다운로드 미러 기본 URL을 지정할 수 있습니다. 로컬 셸 바이너리나 압축 파일을 지정하려면 `--shell`을 사용합니다:
 
 ```sh
-$ clickgo --native --mirror cn
+$ clickgo --native --mirror https://mirror.example.com/clickgo-native
+$ clickgo --native --shell /path/to/clickgo-native-shell
 ```
 
-### Linux 앱 아이콘
+### 매니페스트 빌드 설정 및 앱 아이콘
 
-`clickgo --native --platform linux`에서는 `build.linux.icon` 또는 공통 `build.icon`에 PNG 하나를 지정하면 Linux 데스크톱용 여러 크기의 아이콘을 자동으로 생성합니다. 최소 256×256인 정사각형 PNG를 사용하세요. 512×512 또는 1024×1024를 권장합니다. 설정 예:
+`--icon` 또는 `manifest.json`의 `build.icon`(또는 플랫폼별 `build.linux.icon` / `build.win.icon` / `build.mac.icon`)에 최소 256×256 정사각형 PNG(512×512 또는 1024×1024 권장) 하나를 지정하면, 컴파일러가 `web/icon.png`(런타임 창/트레이 아이콘), Linux hicolor 아이콘 + `.desktop`, Windows `.ico`, macOS `.icns`를 자동으로 생성합니다. 설정 예:
 
 ```json
 {
+    "id": "net.example.myapp",
+    "name": "My ClickGo App",
+    "version": "1.0.0",
     "build": {
-        "linux": {
-            "icon": "./doc/logo.png"
-        }
+        "outDir": "release",
+        "icon": "./icon.png",
+        "description": "My ClickGo desktop application",
+        "author": "Author <dev@example.com>",
+        "categories": ["Utility"]
     }
 }
 ```
 
-생성된 아이콘은 임시 파일이며 패키징 종료 후 정리됩니다. 원본 이미지와 프로젝트 설정은 변경하지 않습니다. 기존 아이콘 디렉터리도 다시 생성하지 않고 그대로 사용할 수 있습니다. 이 설정은 설치 후 앱 목록에 표시되는 아이콘용이며 Native 창의 실행 중 아이콘용이 아닙니다.
+## 네이티브 앱 실행
 
-## 네이티브 패키지 실행
-
-`--run` 또는 `-r` 매개변수를 사용하여 컴파일하지 않고 네이티브 패키지를 실행합니다. 예시:
+`--run` 또는 `-r` 매개변수를 사용하여 설치 패키지를 만들지 않고 ClickGo 데스크톱 앱을 바로 실행합니다(프로젝트 디렉토리, `web/` 디렉토리, 단일 `.cga` 파일 또는 사용자 정의 Rust 프로젝트 지원). 예시:
 
 ```sh
-$ clickgo --run ./dist/index
+$ clickgo --run ./my-app
+$ clickgo --run ./dist/app.cga --shell /path/to/clickgo-native-shell
+```
+
+## 환경 진단 (`--doctor`)
+
+`--doctor` 또는 `-d` 매개변수를 사용하여 Rust 불필요 범용 셸 모드와 사용자 정의 Rust 모드의 툴체인 준비 상태를 진단하고, 누락된 시스템 빌드 의존성에 대한 현재 OS 맞춤형 멱등 설치 명령을 확인할 수 있습니다(사용자 정의 Rust 빌드 전에도 자동으로 사전 검사를 수행합니다):
+
+```sh
+$ clickgo --doctor
+$ clickgo --doctor --platform linux --format deb,appimage
 ```
 
 ## 라이선스

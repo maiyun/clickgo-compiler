@@ -94,42 +94,36 @@ $ clickgo --save common --theme button checkbox
 $ clickgo --save build/ --theme button
 ```
 
-## ネイティブパッケージのコンパイル
+## ネイティブデスクトップアプリのパッケージング
 
-`--native` または `-n` パラメータを使用して、現在のディレクトリをネイティブパッケージにコンパイルします。例：
+`--native` または `-n` を使用して、**ClickGo Native** ベースのデスクトップインストーラーを作成します。`manifest.json` のみのフロントエンドプロジェクトは Rust 不要でビルド済み汎用シェルを使い `.deb` / `.tar.gz` / `.zip` / NSIS `.exe` / `.app` / `.dmg` を生成でき、`Cargo.toml` を持つカスタム Rust プロジェクトは `cargo build --release` または `--tauri` で `cargo tauri build` を実行します。
 
 ```sh
 $ clickgo --native
-```
-
-中国本土にいる場合は、`--mirror` または `-m` パラメータを使用してミラーを使用してパッケージ化します。例：
-
-```sh
+$ clickgo --native --platform linux --format deb,tar.gz
+$ clickgo --native --platform win --format zip,nsis
+$ clickgo --native --platform mac --arch arm64 --format dmg,zip
 $ clickgo --native --mirror cn
 ```
 
-### Linux アプリアイコン
+`manifest.json` の `build.icon` に 512×512 または 1024×1024 の PNG を 1 枚指定するだけで、各プラットフォーム用のアイコンと実行時アイコンが自動生成されます。
 
-`clickgo --native --platform linux` では、`build.linux.icon` または共通の `build.icon` に単一の PNG を指定すると、Linux デスクトップ用の各サイズのアイコンを自動生成します。256×256 以上の正方形の PNG を使用してください。512×512 または 1024×1024 を推奨します。設定例：
+## ネイティブデスクトップアプリの実行
 
-```json
-{
-    "build": {
-        "linux": {
-            "icon": "./doc/logo.png"
-        }
-    }
-}
-```
-
-生成したアイコンは一時ファイルで、パッケージ化の終了後に削除されます。元画像やプロジェクトの設定は変更しません。既存のアイコンディレクトリも再生成せずにそのまま使用できます。この設定はインストール後のアプリ一覧のアイコン用であり、Native ウィンドウの実行時アイコン用ではありません。
-
-## ネイティブパッケージの実行
-
-`--run` または `-r` パラメータを使用して、コンパイルせずにネイティブパッケージを実行します。例：
+`--run` または `-r` を使用して、プロジェクトディレクトリ、`web/` ディレクトリ、または単体の `.cga` ファイルを直接実行します。
 
 ```sh
-$ clickgo --run ./dist/index
+$ clickgo --run .
+$ clickgo --run ./app.cga
+```
+
+## 環境診断（`--doctor`）
+
+`--doctor` または `-d` を使用して、Rust 不要汎用シェルモードおよびカスタム Rust モードのツールチェーン準備状況を確認できます。不足しているシステム依存関係がある場合は、現在の OS 向けの冪等なインストールコマンドを自動提示します：
+
+```sh
+$ clickgo --doctor
+$ clickgo --doctor --platform linux --format deb,appimage
 ```
 
 ## ライセンス
