@@ -988,16 +988,10 @@ export async function runNative(opts: INativeRunOptions): Promise<number> {
 
     const platform = normalizePlatform(process.platform);
     const arch = normalizeArch(process.arch);
-    const shellBin = await resolveShellBinary({
-        'platform': platform,
-        'arch': arch,
-        'version': opts.shellVersion,
-        'shellPath': opts.shellPath,
-        'mirror': opts.mirror,
-    });
 
     let appDir: string;
     let tempDir: string | null = null;
+    let manifestShellVersion: string | undefined;
     if (st.isFile() && absTarget.toLowerCase().endsWith('.cga')) {
         tempDir = await fs.mkdtemp(path.join(os.tmpdir(), 'clickgo-run-'));
         const fileName = path.basename(absTarget);
@@ -1025,11 +1019,19 @@ export async function runNative(opts: INativeRunOptions): Promise<number> {
     else {
         const targetDir = await normalizeProjectDir(absTarget);
         const { webDir, manifest } = await locateManifestAndWebDir(targetDir);
+        manifestShellVersion = manifest.build?.shellVersion;
         await compileAppIfPresent(targetDir, webDir, manifest);
         appDir = webDir;
     }
 
     try {
+        const shellBin = await resolveShellBinary({
+            'platform': platform,
+            'arch': arch,
+            'version': opts.shellVersion ?? manifestShellVersion,
+            'shellPath': opts.shellPath,
+            'mirror': opts.mirror,
+        });
         const args = ['--app-dir', appDir];
         for (const m of opts.mounts ?? []) {
             args.push('--mount', m);
