@@ -22,14 +22,18 @@ interface ILatestFeedJson {
     'cga'?: ICgaFeedEntry;
 }
 
-/** --- 各平台优先匹配安装包顺序（安装程序优先于便携压缩包） --- */
+/** --- 各平台优先匹配安装包顺序（Linux 保留兜底键并按格式拆出 -deb / -appimage 供按运行形态原地升级） --- */
 const platformArtifactMatchers: Record<string, RegExp[]> = {
     'win-x64': [/-win-x64-setup\.exe$/i, /-win-x64\.msi$/i, /-win-x64\.zip$/i],
     'win-arm64': [/-win-arm64-setup\.exe$/i, /-win-arm64\.msi$/i, /-win-arm64\.zip$/i],
     'mac-arm64': [/-mac-arm64\.dmg$/i, /-mac-arm64\.zip$/i],
     'mac-x64': [/-mac-x64\.dmg$/i, /-mac-x64\.zip$/i],
     'linux-x64': [/-linux-x64\.AppImage$/i, /_amd64\.deb$/i, /-linux-x64\.tar\.gz$/i],
+    'linux-x64-deb': [/_amd64\.deb$/i],
+    'linux-x64-appimage': [/-linux-x64\.AppImage$/i],
     'linux-arm64': [/-linux-arm64\.AppImage$/i, /_arm64\.deb$/i, /-linux-arm64\.tar\.gz$/i],
+    'linux-arm64-deb': [/_arm64\.deb$/i],
+    'linux-arm64-appimage': [/-linux-arm64\.AppImage$/i],
 };
 
 async function sha256File(filePath: string): Promise<string> {
@@ -174,6 +178,7 @@ export async function generateReleaseFeed(opts: IReleaseFeedOptions): Promise<IR
         .sort((a, b) => a.localeCompare(b));
 
     const platforms: Record<string, IPlatformArtifactEntry> = {};
+    const shaCache = new Map<string, string>();
     for (const [key, patterns] of Object.entries(platformArtifactMatchers)) {
         let matched: string | undefined;
         for (const re of patterns) {
@@ -183,9 +188,14 @@ export async function generateReleaseFeed(opts: IReleaseFeedOptions): Promise<IR
             }
         }
         if (matched) {
+            let sha = shaCache.get(matched);
+            if (!sha) {
+                sha = await sha256File(path.join(artifactsDir, matched));
+                shaCache.set(matched, sha);
+            }
             platforms[key] = {
                 'url': `${baseUrl}/${matched}`,
-                'sha256': await sha256File(path.join(artifactsDir, matched)),
+                'sha256': sha,
             };
         }
     }

@@ -369,6 +369,8 @@ try {
     await fs.writeFile(path.join(feedDir, 'demo-1.0.0-mac-arm64.dmg'), 'mac-arm64-dmg');
     await fs.writeFile(path.join(feedDir, 'demo-1.0.0-mac-x64.zip'), 'mac-x64-zip');
     await fs.writeFile(path.join(feedDir, 'demo_1.0.0_amd64.deb'), 'linux-x64-deb');
+    await fs.writeFile(path.join(feedDir, 'demo-1.0.0-linux-x64.AppImage'), 'linux-x64-appimage');
+    await fs.writeFile(path.join(feedDir, 'demo_1.0.0_arm64.deb'), 'linux-arm64-deb');
     await fs.writeFile(path.join(feedDir, 'demo-1.0.0-linux-arm64.AppImage'), 'linux-arm64-appimage');
 
     const fullFeedRes = await generateReleaseFeed({
@@ -378,13 +380,18 @@ try {
         'notes': 'Initial release',
     });
     assert.equal(fullFeedRes.mode, 'full');
-    assert.equal(fullFeedRes.platforms.length, 6);
+    assert.equal(fullFeedRes.platforms.length, 10);
     const fullFeedJson = JSON.parse(await fs.readFile(fullFeedRes.feedPath, 'utf8'));
     assert.equal(fullFeedJson.version, '1.0.0');
     assert.equal(fullFeedJson.notes, 'Initial release');
     assert.equal(fullFeedJson.platforms['win-x64'].url, 'https://s3.example.com/demo/v1.0.0/demo-1.0.0-win-x64-setup.exe');
+    assert.equal(fullFeedJson.platforms['linux-x64'].url, 'https://s3.example.com/demo/v1.0.0/demo-1.0.0-linux-x64.AppImage');
+    assert.equal(fullFeedJson.platforms['linux-x64-deb'].url, 'https://s3.example.com/demo/v1.0.0/demo_1.0.0_amd64.deb');
+    assert.equal(fullFeedJson.platforms['linux-x64-appimage'].url, 'https://s3.example.com/demo/v1.0.0/demo-1.0.0-linux-x64.AppImage');
     assert.equal(fullFeedJson.platforms['linux-arm64'].url, 'https://s3.example.com/demo/v1.0.0/demo-1.0.0-linux-arm64.AppImage');
-    assert.equal(fullFeedJson.platforms['linux-x64'].sha256.length, 64);
+    assert.equal(fullFeedJson.platforms['linux-arm64-deb'].url, 'https://s3.example.com/demo/v1.0.0/demo_1.0.0_arm64.deb');
+    assert.equal(fullFeedJson.platforms['linux-arm64-appimage'].url, 'https://s3.example.com/demo/v1.0.0/demo-1.0.0-linux-arm64.AppImage');
+    assert.equal(fullFeedJson.platforms['linux-x64-deb'].sha256.length, 64);
     assert.equal(fullFeedJson.cga, undefined, 'full desktop feed must not blindly inject cga block');
 
     const cgaSrcFile = path.join(tmpRoot, 'app-1.0.1.cga');
@@ -400,7 +407,7 @@ try {
     assert.equal(cgaFeedRes.cgaVersion, '1.0.1');
     const patchedFeedJson = JSON.parse(await fs.readFile(cgaFeedRes.feedPath, 'utf8'));
     assert.equal(patchedFeedJson.version, '1.0.0', 'desktop version must remain unchanged on .cga hot update');
-    assert.equal(Object.keys(patchedFeedJson.platforms).length, 6, 'all 6 platform entries must be preserved');
+    assert.equal(Object.keys(patchedFeedJson.platforms).length, 10, 'all platform & Linux format entries must be preserved');
     assert.equal(patchedFeedJson.cga.version, '1.0.1');
     assert.equal(patchedFeedJson.cga.url, 'https://s3.example.com/demo/cga/app-1.0.1.cga');
     assert.equal(patchedFeedJson.cga.sha256.length, 64);
