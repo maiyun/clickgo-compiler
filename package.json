@@ -1,6 +1,6 @@
 {
   "name": "clickgo-compiler",
-  "version": "3.1.1",
+  "version": "3.1.2",
   "description": "Compile the source code for ClickGo Application, Control, Theme, and Native desktop packages.",
   "type": "module",
   "homepage": "https://github.com/maiyun/clickgo-compiler#readme",
