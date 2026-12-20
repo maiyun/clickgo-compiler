@@ -537,7 +537,7 @@ async function packageLinux(ctx: IBundleContext, formats: TFormat[]): Promise<st
 function escapeNsisStr(value: string): string {
     return value
         .replace(/\r|\n/g, ' ')
-        .replace(/\$/g, '$$')
+        .replace(/\$/g, '$$$$')
         .replace(/"/g, '$\\"');
 }
 
@@ -558,7 +558,7 @@ function buildNsisScript(opts: {
     const uninstallReg = `Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\${opts.slug}`;
     const iconLine = opts.icoPath ? `Icon "${escapeNsisStr(opts.icoPath)}"` : '';
     const shortcutIcon = opts.icoPath ? `"$INSTDIR\\${opts.slug}.ico"` : `"$INSTDIR\\${opts.exeName}"`;
-    const stageGlob = escapeNsisStr(path.join(opts.stageDir, '*.*'));
+    const stageGlob = escapeNsisStr(path.join(opts.stageDir, '*'));
     return [
         'Unicode true',
         `Name "${safeName}"`,
@@ -568,7 +568,7 @@ function buildNsisScript(opts: {
         iconLine,
         'Page directory',
         'Page instfiles',
-        'UninstPage confirm',
+        'UninstPage uninstConfirm',
         'UninstPage instfiles',
         'Section "Install"',
         '  SetOutPath "$INSTDIR"',
