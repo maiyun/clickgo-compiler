@@ -285,7 +285,7 @@ export async function inspectEnvironment(opts: IDoctorOptions = {}): Promise<IDo
         'detail': 'bundled in clickgo-compiler',
     });
 
-    const version = (opts.shellVersion ?? defaultShellVersion).replace(/^v/, '');
+    const version = (opts.shellVersion ?? defaultShellVersion).replace(/^v/i, '');
     const explicitShell = opts.shellPath ?? process.env.CLICKGO_NATIVE_SHELL;
     if (explicitShell) {
         const resolved = path.resolve(explicitShell);

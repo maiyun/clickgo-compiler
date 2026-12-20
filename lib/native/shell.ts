@@ -4,8 +4,8 @@ import { extractTarGz, extractZip } from './archive.js';
 import { buildDownloadCandidates, downloadFileWithFallback, getCompilerCacheDir } from './tools.js';
 import type { TArch, TPlatform } from './types.js';
 
-/** --- 默认拉取的预编译通用壳版本（对应 clickgo-native GitHub Release Tag） --- */
-export const defaultShellVersion = '4.0.1';
+/** --- 默认拉取的预编译通用壳版本（可在 manifest.json 的 build.shellVersion 或 --shell-version 覆盖） --- */
+export const defaultShellVersion = '4.0.2';
 
 /** --- 官方预编译通用壳 GitHub Release 下载基址 --- */
 const officialReleaseBase = 'https://github.com/maiyun/clickgo-native/releases/download';
@@ -96,7 +96,7 @@ export async function resolveShellBinary(opts: {
         return resolved;
     }
 
-    const version = (opts.version ?? defaultShellVersion).replace(/^v/, '');
+    const version = (opts.version ?? defaultShellVersion).replace(/^v/i, '');
     const binName = getShellBinaryName(opts.platform);
     const cachedBin = getCachedShellPath(opts.platform, opts.arch, version);
     const cacheDir = path.dirname(cachedBin);
