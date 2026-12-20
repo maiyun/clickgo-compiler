@@ -38,6 +38,7 @@ export {
     getNsisInstallCommand,
     getRustupInstallCommand,
     getLinuxSystemDepsInstallCommand,
+    getWindowsMsvcInstallCommand,
 } from './lib/native/doctor.js';
 export { readPngInfo, buildIcoFromPng, buildIcnsFromPng, resolveHicolorDir } from './lib/native/icon.js';
 export { buildDebPackage, createTar, createTarGz, createZipFromDir, extractTarGz, extractZip } from './lib/native/archive.js';

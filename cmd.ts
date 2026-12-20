@@ -110,16 +110,23 @@ program
         }
         else if (opts.doctor) {
             try {
-                const report = await inspectEnvironment({
-                    'platform': opts.platform,
-                    'arch': opts.arch,
-                    'format': opts.format,
-                    'mirror': opts.mirror,
-                    'shellPath': opts.shell,
-                    'shellVersion': opts.shellVersion,
-                    'useTauri': Boolean(opts.tauri),
-                });
-                console.log(formatDoctorReport(report));
+                const targets = resolveTargetMatrix(opts.platform, opts.arch);
+                for (let i = 0; i < targets.length; i++) {
+                    const target = targets[i];
+                    const report = await inspectEnvironment({
+                        'platform': target.platform,
+                        'arch': target.arch,
+                        'format': opts.format,
+                        'mirror': opts.mirror,
+                        'shellPath': opts.shell,
+                        'shellVersion': opts.shellVersion,
+                        'useTauri': Boolean(opts.tauri),
+                    });
+                    if (i > 0) {
+                        console.log(`\n${'─'.repeat(60)}\n`);
+                    }
+                    console.log(formatDoctorReport(report));
+                }
             }
             catch (e: any) {
                 console.error('Doctor failed:', e instanceof Error ? e.message : e);

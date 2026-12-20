@@ -190,26 +190,92 @@ export function getLinuxSystemDepsInstallCommand(distro: TLinuxDistro, missingKe
     return `sudo apt-get update && sudo apt-get install -y ${pkgs.join(' ')}`;
 }
 
-async function checkWindowsMsvc(): Promise<boolean> {
-    if (await commandInPath('cl', [])) {
-        return true;
+/**
+ * --- 生成 Windows MSVC（x64 / ARM64）组件的一键幂等安装命令 ---
+ * @param missingArches 缺失的 MSVC 目标架构列表
+ * @param existingVsPath 本机已安装的 Visual Studio / Build Tools 根目录（存在时优先生成 modify 命令）
+ * @param installerSetupExe Visual Studio Installer 的 setup.exe 路径
+ * @returns 可复制执行的幂等安装命令
+ */
+export function getWindowsMsvcInstallCommand(
+    missingArches: TArch[],
+    existingVsPath?: string,
+    installerSetupExe?: string,
+    includeWorkload?: boolean
+): string {
+    const needArm64 = missingArches.includes('arm64');
+    const needX64 = missingArches.includes('x64');
+    const addWorkload = includeWorkload ?? needX64;
+    if (existingVsPath) {
+        const setupExe = installerSetupExe ?? 'C:\\Program Files (x86)\\Microsoft Visual Studio\\Installer\\setup.exe';
+        const components: string[] = [];
+        if (addWorkload) {
+            components.push('Microsoft.VisualStudio.Workload.VCTools');
+        }
+        if (needArm64) {
+            components.push('Microsoft.VisualStudio.Component.VC.Tools.ARM64');
+        }
+        const addFlags = components.map((id) => `--add ${id}`).join(' ');
+        const extraFlags = addWorkload ? ' --includeRecommended' : '';
+        return `"${setupExe}" modify --installPath "${existingVsPath}" ${addFlags}${extraFlags} --passive --norestart`;
     }
-    const vswhere = path.join(
+    const arm64Flag = needArm64 ? ' --add Microsoft.VisualStudio.Component.VC.Tools.ARM64' : '';
+    return `winget install -e --id Microsoft.VisualStudio.2022.BuildTools --override "--wait --passive --add Microsoft.VisualStudio.Workload.VCTools${arm64Flag} --includeRecommended"`;
+}
+
+function getVsInstallerPaths(): { 'vswhere': string; 'setupExe': string; } {
+    const installerDir = path.join(
         process.env['ProgramFiles(x86)'] ?? 'C:\\Program Files (x86)',
         'Microsoft Visual Studio',
-        'Installer',
-        'vswhere.exe'
+        'Installer'
     );
-    if (!(await pathExists(vswhere))) {
+    return {
+        'vswhere': path.join(installerDir, 'vswhere.exe'),
+        'setupExe': path.join(installerDir, 'setup.exe'),
+    };
+}
+
+async function hasWindowsMsvcArch(
+    arch: TArch,
+    hostArch: TArch,
+    vswhere: string,
+    hasVswhere: boolean
+): Promise<boolean> {
+    const vcToolsDir = process.env.VCToolsInstallDir;
+    if (vcToolsDir && (await pathExists(path.join(vcToolsDir, 'lib', arch)))) {
+        return true;
+    }
+    if ((arch === hostArch) && (await commandInPath('cl', []))) {
+        return true;
+    }
+    if (!hasVswhere) {
         return false;
+    }
+    const componentId = arch === 'arm64'
+        ? 'Microsoft.VisualStudio.Component.VC.Tools.ARM64'
+        : 'Microsoft.VisualStudio.Component.VC.Tools.x86.x64';
+    const res = await probeCommand(vswhere, [
+        '-latest',
+        '-products', '*',
+        '-requires', componentId,
+        '-property', 'installationPath',
+    ]);
+    return res.ok && (res.stdout.length > 0);
+}
+
+async function findAnyVisualStudioPath(vswhere: string, hasVswhere: boolean): Promise<string | undefined> {
+    if (!hasVswhere) {
+        return undefined;
     }
     const res = await probeCommand(vswhere, [
         '-latest',
         '-products', '*',
-        '-requires', 'Microsoft.VisualStudio.Component.VC.Tools.x86.x64',
         '-property', 'installationPath',
     ]);
-    return res.ok && (res.stdout.length > 0);
+    if (!res.ok || (res.stdout.length === 0)) {
+        return undefined;
+    }
+    return res.stdout.split(/\r?\n/)[0].trim() || undefined;
 }
 
 async function checkLinuxBuildDeps(distro: TLinuxDistro): Promise<IDoctorItem> {
@@ -448,17 +514,58 @@ export async function inspectEnvironment(opts: IDoctorOptions = {}): Promise<IDo
         });
     }
     else {
-        const hasMsvc = await checkWindowsMsvc();
+        const { vswhere, setupExe } = getVsInstallerPaths();
+        const hasVswhere = await pathExists(vswhere);
+        const hasHostMsvc = await hasWindowsMsvcArch(hostArch, hostArch, vswhere, hasVswhere);
+        const needCrossMsvc = (targetPlatform === 'win') && (targetArch !== hostArch);
+        const hasTargetMsvc = needCrossMsvc
+            ? await hasWindowsMsvcArch(targetArch, hostArch, vswhere, hasVswhere)
+            : true;
+
+        const missingArches: TArch[] = [];
+        if (!hasHostMsvc) {
+            missingArches.push(hostArch);
+        }
+        if (needCrossMsvc && !hasTargetMsvc) {
+            missingArches.push(targetArch);
+        }
+
+        let msvcInstallCmd: string | undefined;
+        if (missingArches.length > 0) {
+            const existingVsPath = await findAnyVisualStudioPath(vswhere, hasVswhere);
+            const hasSetupExe = existingVsPath ? await pathExists(setupExe) : false;
+            msvcInstallCmd = getWindowsMsvcInstallCommand(
+                missingArches,
+                hasSetupExe ? existingVsPath : undefined,
+                hasSetupExe ? setupExe : undefined,
+                !hasHostMsvc
+            );
+        }
+
         items.push({
             'id': 'windows-msvc',
             'category': 'rust',
-            'label': 'Windows C++ Build Tools (MSVC)',
-            'status': hasMsvc ? 'ok' : 'missing',
-            'detail': hasMsvc ? 'MSVC toolchain detected' : 'required to compile custom Rust hosts on Windows',
-            'installCmd': hasMsvc
-                ? undefined
-                : 'winget install -e --id Microsoft.VisualStudio.2022.BuildTools --override "--wait --passive --add Microsoft.VisualStudio.Workload.VCTools --includeRecommended"',
+            'label': `Windows C++ Build Tools (MSVC ${hostArch})`,
+            'status': hasHostMsvc ? 'ok' : 'missing',
+            'detail': hasHostMsvc
+                ? `MSVC ${hostArch} toolchain detected`
+                : 'required to compile custom Rust hosts on Windows',
+            'installCmd': hasHostMsvc ? undefined : msvcInstallCmd,
         });
+
+        if (needCrossMsvc) {
+            const archUpper = targetArch.toUpperCase();
+            items.push({
+                'id': `windows-msvc-${targetArch}`,
+                'category': 'rust',
+                'label': `Windows C++ ${archUpper} Build Tools (MSVC ${targetArch})`,
+                'status': hasTargetMsvc ? 'ok' : 'missing',
+                'detail': hasTargetMsvc
+                    ? `MSVC ${targetArch} cross-build tools detected`
+                    : `missing MSVC ${targetArch} component (Visual Studio Installer -> C++ ${archUpper} build tools)`,
+                'installCmd': hasTargetMsvc ? undefined : msvcInstallCmd,
+            });
+        }
     }
 
     const isCross = (targetPlatform !== hostPlatform) || (targetArch !== hostArch);

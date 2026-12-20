@@ -20,6 +20,7 @@ import {
     getLinuxSystemDepsInstallCommand,
     getNsisInstallCommand,
     getRustupInstallCommand,
+    getWindowsMsvcInstallCommand,
     initNativeProject,
     inspectEnvironment,
     parseFormats,
@@ -406,6 +407,32 @@ try {
     const sumsText = await fs.readFile(cgaFeedRes.checksumsPath, 'utf8');
     assert.match(sumsText, /app-1\.0\.1\.cga/);
     assert.match(sumsText, /latest\.json/);
+
+    // Verify Windows MSVC install command generation for x64 / ARM64 / existing Visual Studio modify
+    const winX64Fresh = getWindowsMsvcInstallCommand(['x64']);
+    assert.match(winX64Fresh, /Microsoft\.VisualStudio\.Workload\.VCTools/);
+    assert.doesNotMatch(winX64Fresh, /VC\.Tools\.ARM64/);
+    const winBothFresh = getWindowsMsvcInstallCommand(['x64', 'arm64']);
+    assert.match(winBothFresh, /Microsoft\.VisualStudio\.Workload\.VCTools/);
+    assert.match(winBothFresh, /Microsoft\.VisualStudio\.Component\.VC\.Tools\.ARM64/);
+    const winArm64Modify = getWindowsMsvcInstallCommand(
+        ['arm64'],
+        'C:\\Program Files\\Microsoft Visual Studio\\2022\\Community',
+        'C:\\Program Files (x86)\\Microsoft Visual Studio\\Installer\\setup.exe',
+        false
+    );
+    assert.match(winArm64Modify, /setup\.exe" modify --installPath "C:\\Program Files\\Microsoft Visual Studio\\2022\\Community"/);
+    assert.match(winArm64Modify, /--add Microsoft\.VisualStudio\.Component\.VC\.Tools\.ARM64/);
+    assert.doesNotMatch(winArm64Modify, /Workload\.VCTools/);
+    const winArm64HostModify = getWindowsMsvcInstallCommand(
+        ['arm64'],
+        'C:\\BuildTools',
+        'C:\\Installer\\setup.exe',
+        true
+    );
+    assert.match(winArm64HostModify, /--add Microsoft\.VisualStudio\.Workload\.VCTools/);
+    assert.match(winArm64HostModify, /--add Microsoft\.VisualStudio\.Component\.VC\.Tools\.ARM64/);
+    assert.match(winArm64HostModify, /--includeRecommended/);
 
     // Verify preflight catches missing cross target or missing cargo-tauri cleanly with actionable install commands
     const tauriProbe = cp.spawnSync('cargo', ['tauri', '--version'], { 'stdio': 'ignore' });
