@@ -565,22 +565,55 @@ function buildNsisScript(opts: {
     const safeAuthor = escapeNsisStr(opts.author);
     const safeVer = escapeNsisStr(opts.version);
     const uninstallReg = `Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\${opts.slug}`;
-    const iconLine = opts.icoPath ? `Icon "${escapeNsisStr(opts.icoPath)}"` : '';
+    const muiIconLines = opts.icoPath
+        ? [
+            `!define MUI_ICON "${escapeNsisStr(opts.icoPath)}"`,
+            `!define MUI_UNICON "${escapeNsisStr(opts.icoPath)}"`,
+        ]
+        : [];
     const shortcutIcon = opts.icoPath ? `"$INSTDIR\\${opts.slug}.ico"` : `"$INSTDIR\\${opts.exeName}"`;
     const stageGlob = escapeNsisStr(path.join(opts.stageDir, '*'));
     return [
         'Unicode true',
+        'ManifestDPIAware true',
+        '!include "MUI2.nsh"',
+        '!include "FileFunc.nsh"',
+        '',
         `Name "${safeName}"`,
         `OutFile "${escapeNsisStr(opts.outInstaller)}"`,
         `InstallDir "$LOCALAPPDATA\\Programs\\${opts.slug}"`,
+        `InstallDirRegKey HKCU "${uninstallReg}" "InstallLocation"`,
         'RequestExecutionLevel user',
-        iconLine,
-        'Page directory',
-        'Page instfiles',
-        'UninstPage uninstConfirm',
-        'UninstPage instfiles',
+        'ShowInstDetails hide',
+        'ShowUnInstDetails hide',
+        '',
+        '!define MUI_ABORTWARNING',
+        ...muiIconLines,
+        `!define MUI_FINISHPAGE_RUN "$INSTDIR\\${opts.exeName}"`,
+        '',
+        '!insertmacro MUI_PAGE_DIRECTORY',
+        '!insertmacro MUI_PAGE_INSTFILES',
+        '!insertmacro MUI_PAGE_FINISH',
+        '',
+        '!insertmacro MUI_UNPAGE_CONFIRM',
+        '!insertmacro MUI_UNPAGE_INSTFILES',
+        '',
+        '!insertmacro MUI_LANGUAGE "English"',
+        '',
         'Section "Install"',
         '  SetOutPath "$INSTDIR"',
+        '  IfSilent 0 install_files',
+        '  StrCpy $0 0',
+        '  wait_unlock:',
+        `    IfFileExists "$INSTDIR\\${opts.exeName}" 0 install_files`,
+        '    ClearErrors',
+        `    Delete "$INSTDIR\\${opts.exeName}"`,
+        '    IfErrors 0 install_files',
+        '    IntOp $0 $0 + 1',
+        '    IntCmp $0 30 install_files',
+        '    Sleep 200',
+        '    Goto wait_unlock',
+        '  install_files:',
         `  File /r "${stageGlob}"`,
         '  WriteUninstaller "$INSTDIR\\Uninstall.exe"',
         `  CreateDirectory "$SMPROGRAMS\\${shortcutName}"`,
@@ -589,9 +622,20 @@ function buildNsisScript(opts: {
         `  WriteRegStr HKCU "${uninstallReg}" "DisplayName" "${safeName}"`,
         `  WriteRegStr HKCU "${uninstallReg}" "DisplayVersion" "${safeVer}"`,
         `  WriteRegStr HKCU "${uninstallReg}" "Publisher" "${safeAuthor}"`,
+        `  WriteRegStr HKCU "${uninstallReg}" "InstallLocation" "$INSTDIR"`,
         `  WriteRegStr HKCU "${uninstallReg}" "UninstallString" "$INSTDIR\\Uninstall.exe"`,
         `  WriteRegStr HKCU "${uninstallReg}" "DisplayIcon" ${shortcutIcon}`,
         'SectionEnd',
+        '',
+        'Function .onInstSuccess',
+        '  ${GetParameters} $R0',
+        '  ClearErrors',
+        '  ${GetOptions} $R0 "/UPDATED" $R1',
+        '  IfErrors done',
+        `  Exec '"$INSTDIR\\${opts.exeName}"'`,
+        '  done:',
+        'FunctionEnd',
+        '',
         'Section "Uninstall"',
         `  Delete "$DESKTOP\\${shortcutName}.lnk"`,
         `  RMDir /r "$SMPROGRAMS\\${shortcutName}"`,
@@ -599,7 +643,7 @@ function buildNsisScript(opts: {
         '  RMDir /r "$INSTDIR"',
         'SectionEnd',
         '',
-    ].filter(Boolean).join('\n');
+    ].join('\n');
 }
 
 async function packageWindows(ctx: IBundleContext, formats: TFormat[]): Promise<string[]> {
