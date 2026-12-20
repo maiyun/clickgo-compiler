@@ -1,4 +1,5 @@
 export { buildNative, runNative } from './lib/native/packager.js';
+export { initNativeProject } from './lib/native/init.js';
 export {
     resolveShellBinary,
     defaultShellVersion,
@@ -43,7 +44,10 @@ export type {
     TDoctorStatus,
     TLinuxDistro,
     INativeBuildConfig,
+    INativeClickGoConfig,
     INativeManifest,
+    INativeInitOptions,
+    INativeInitResult,
     INativeBuildOptions,
     INativeRunOptions,
     INativeBuildResult,

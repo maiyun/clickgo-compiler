@@ -5,7 +5,7 @@
 
 import * as cmd from 'commander';
 import * as compiler from './compiler.js';
-import { buildNative, formatDoctorReport, inspectEnvironment, runNative } from './native.js';
+import { buildNative, formatDoctorReport, initNativeProject, inspectEnvironment, runNative } from './native.js';
 import compilerPackage from './package.json' with { type: 'json' };
 
 const program = new cmd.Command();
@@ -19,6 +19,9 @@ program
 
 program
     // --- native ---
+    .option('--init [dir]', 'initialize a new ClickGo desktop project (add --rust for custom Rust host)')
+    .option('--rust', 'include custom Rust host scaffold when used with --init')
+    .option('--force', 'overwrite existing files when used with --init')
     .option('-d, --doctor', 'check native packaging & Rust toolchain readiness with install commands')
     .option('-r, --run [path]', 'run native desktop app (project dir, web dir, or .cga file)')
     .option('-n, --native [path]', 'build native desktop package (zero-Rust shell or custom Rust project)')
@@ -41,7 +44,28 @@ program
     .option('-s, --save <path>', 'save path or output directory')
     .action(async function() {
         const opts = program.opts();
-        if (opts.doctor) {
+        if (opts.init !== undefined) {
+            const targetDir = typeof opts.init === 'string' ? opts.init : process.cwd();
+            try {
+                const res = await initNativeProject({
+                    'targetDir': targetDir,
+                    'rust': Boolean(opts.rust),
+                    'force': Boolean(opts.force),
+                });
+                console.log(`Initialized ClickGo desktop project (${res.mode}) in ${res.dir}:`);
+                for (const file of res.files) {
+                    console.log(`  - ${file}`);
+                }
+                console.log('\nNext steps:');
+                console.log('  clickgo --run .');
+                console.log('  clickgo --native .');
+            }
+            catch (e: any) {
+                console.error('Init failed:', e instanceof Error ? e.message : String(e));
+                process.exitCode = 1;
+            }
+        }
+        else if (opts.doctor) {
             try {
                 const report = await inspectEnvironment({
                     'platform': opts.platform,

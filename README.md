@@ -94,6 +94,18 @@ $ clickgo --save common --theme button checkbox
 $ clickgo --save build/ --theme button
 ```
 
+## Initialize a New Native Project
+
+Use `--init` to scaffold a ready-to-run ClickGo desktop project directory:
+
+```sh
+# Zero-Rust ClickGo desktop app (app/, web/manifest.json, icons/)
+$ clickgo --init my-app
+
+# Custom Rust desktop app (adds Cargo.toml, build.rs, tauri.conf.json, src/main.rs, icons/icon.ico)
+$ clickgo --init my-app --rust
+```
+
 ## Build Native Desktop Packages
 
 Use `--native` or `-n` to package a ClickGo desktop application powered by **ClickGo Native**:

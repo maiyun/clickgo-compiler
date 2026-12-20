@@ -19,6 +19,7 @@ import {
     getLinuxSystemDepsInstallCommand,
     getNsisInstallCommand,
     getRustupInstallCommand,
+    initNativeProject,
     inspectEnvironment,
     parseFormats,
     parseLinuxDistro,
@@ -309,6 +310,46 @@ try {
     assert.equal(await fs.stat(path.join(flatWebDir, '.npmrc')).then(() => true).catch(() => false), false, '.npmrc must NOT be packaged');
     assert.equal(await fs.stat(path.join(flatWebDir, 'signing.pem')).then(() => true).catch(() => false), false, 'private key .pem must NOT be packaged');
     assert.equal(await fs.stat(path.join(flatWebDir, 'package.json')).then(() => true).catch(() => false), false, 'root package.json must NOT be packaged');
+
+    // Verify --init scaffold (both zero-Rust and custom Rust modes) + direct packaging of scaffolded project
+    const initShellDir = path.join(tmpRoot, 'my-shell-app');
+    const initShellRes = await initNativeProject({ 'targetDir': initShellDir });
+    assert.equal(initShellRes.mode, 'shell');
+    assert.equal(initShellRes.id, 'net.example.myshellapp');
+    assert.equal(initShellRes.name, 'My Shell App');
+    assert.ok(initShellRes.files.includes('app/config.json'));
+    assert.ok(initShellRes.files.includes('app/app.js'));
+    assert.ok(initShellRes.files.includes('app/form/main.xml'));
+    assert.ok(initShellRes.files.includes('app/form/main.js'));
+    assert.ok(initShellRes.files.includes('web/manifest.json'));
+    assert.ok(initShellRes.files.includes('icons/icon.png'));
+    // Must refuse overwrite when project files already exist and force is false
+    await assert.rejects(() => initNativeProject({ 'targetDir': initShellDir }), /already contains/);
+    // Scaffolded zero-Rust project must compile app/ -> web/app.cga and package out of the box
+    const initBuild = await buildNative({
+        'projectDir': initShellDir,
+        'platform': 'linux',
+        'arch': 'x64',
+        'format': 'dir',
+        'shellPath': shellBin,
+    });
+    const initWebOut = path.join(initBuild.artifacts[0], 'web');
+    assert.equal(await fs.stat(path.join(initWebOut, 'app.cga')).then(() => true).catch(() => false), true);
+    assert.equal(await fs.stat(path.join(initWebOut, 'icon.png')).then(() => true).catch(() => false), true);
+    assert.equal(await fs.stat(path.join(initWebOut, 'app')).then(() => true).catch(() => false), false);
+
+    const initRustDir = path.join(tmpRoot, 'my-rust-app');
+    const initRustRes = await initNativeProject({ 'targetDir': initRustDir, 'rust': true });
+    assert.equal(initRustRes.mode, 'rust');
+    assert.ok(initRustRes.files.includes('Cargo.toml'));
+    assert.ok(initRustRes.files.includes('build.rs'));
+    assert.ok(initRustRes.files.includes('tauri.conf.json'));
+    assert.ok(initRustRes.files.includes('src/main.rs'));
+    assert.ok(initRustRes.files.includes('icons/icon.ico'));
+    const tauriConf = JSON.parse(await fs.readFile(path.join(initRustDir, 'tauri.conf.json'), 'utf8'));
+    assert.equal(tauriConf.version, undefined, 'tauri.conf.json should omit redundant version');
+    const rustIco = await fs.readFile(path.join(initRustDir, 'icons', 'icon.ico'));
+    assert.equal(rustIco.readUInt16LE(2), 1, 'generated icon.ico must have valid ICO header');
 
     // Verify preflight catches missing cross target or missing cargo-tauri cleanly with actionable install commands
     const tauriProbe = cp.spawnSync('cargo', ['tauri', '--version'], { 'stdio': 'ignore' });

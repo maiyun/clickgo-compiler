@@ -94,6 +94,18 @@ $ clickgo --save common --theme button checkbox
 $ clickgo --save build/ --theme button
 ```
 
+## 初始化桌面项目
+
+使用 `--init` 可直接创建标准的 ClickGo 桌面应用项目结构：
+
+```sh
+# 免 Rust 标准桌面项目（app/、web/manifest.json、icons/）
+$ clickgo --init my-app
+
+# 自定义 Rust 桌面项目（额外生成 Cargo.toml、build.rs、tauri.conf.json、src/main.rs、icons/icon.ico）
+$ clickgo --init my-app --rust
+```
+
 ## 打包 native 桌面应用
 
 使用 `--native` 或 `-n` 参数基于 **ClickGo Native** 打包桌面安装包：

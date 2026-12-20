@@ -88,6 +88,29 @@ export interface INativeBuildResult {
     'artifacts': string[];
 }
 
+/** --- clickgo --init 初始化桌面项目参数 --- */
+export interface INativeInitOptions {
+    /** --- 目标目录路径（默认当前工作目录） --- */
+    'targetDir'?: string;
+    /** --- 是否生成自定义 Rust 宿主骨架 --- */
+    'rust'?: boolean;
+    /** --- 应用显示名称（默认从目录名推导） --- */
+    'name'?: string;
+    /** --- 反向域名应用标识（默认 net.example.<slug>） --- */
+    'id'?: string;
+    /** --- 允许覆盖已有项目文件 --- */
+    'force'?: boolean;
+}
+
+/** --- clickgo --init 创建结果 --- */
+export interface INativeInitResult {
+    'dir': string;
+    'mode': 'shell' | 'rust';
+    'id': string;
+    'name': string;
+    'files': string[];
+}
+
 /** --- 工具链诊断单项状态 --- */
 export type TDoctorStatus = 'ok' | 'auto' | 'missing' | 'unsupported';
 
