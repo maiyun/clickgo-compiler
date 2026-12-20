@@ -2,6 +2,7 @@ import * as fs from 'fs/promises';
 import * as path from 'path';
 import * as zlib from 'zlib';
 import { buildIcoFromPng, readPngInfo } from './icon.js';
+import { defaultShellVersion } from './shell.js';
 import { pathExists } from './tools.js';
 import type { INativeInitOptions, INativeInitResult } from './types.js';
 
@@ -249,6 +250,7 @@ function buildManifestJson(opts: { 'id': string; 'name': string; 'rust': boolean
         'build': {
             'outDir': 'release',
             'icon': 'icons/icon.png',
+            ...(opts.rust ? {} : { 'shellVersion': defaultShellVersion }),
             'description': `${opts.name} desktop application`,
             'author': 'Author <dev@example.com>',
             'categories': ['Utility'],
