@@ -144,7 +144,7 @@ $ clickgo --native --shell ./clickgo-native-shell
     "build": {
         "outDir": "release",
         "icon": "./icon.png",
-        "shellVersion": "4.0.2",
+        "shellVersion": "x.x.x",
         "description": "我的 ClickGo 桌面应用",
         "author": "Author <dev@example.com>",
         "categories": ["Utility"],

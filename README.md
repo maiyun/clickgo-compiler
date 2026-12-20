@@ -144,7 +144,7 @@ Add an optional `build` block to `manifest.json` (a single square PNG of 512×51
     "build": {
         "outDir": "release",
         "icon": "./icon.png",
-        "shellVersion": "4.0.2",
+        "shellVersion": "x.x.x",
         "description": "My ClickGo desktop application",
         "author": "Author <dev@example.com>",
         "categories": ["Utility"],
