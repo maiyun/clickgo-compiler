@@ -114,8 +114,10 @@ $ clickgo --init my-app --rust
 - **自定义 Rust 项目模式**（项目包含 `Cargo.toml` 或 `src-tauri/Cargo.toml`）：先自动编译 `app/` 为 `web/app.cga`，再通过 `cargo build --release`（或携带 `--tauri` 走 `cargo tauri build`）编译并打成目标格式安装包。
 
 ```sh
-# 按当前平台默认格式打包当前目录
+# 按当前平台默认格式打包当前目录（或加 --arch all 一次出 x64 + arm64 / --platform all 一次出 6 端）
 $ clickgo --native
+$ clickgo --native . --arch all
+$ clickgo --native . --platform all --arch all
 
 # 跨平台指定目标与输出格式（免 Rust 即可跨端出包）
 $ clickgo --native --platform linux --format deb,tar.gz
@@ -145,7 +147,12 @@ $ clickgo --native --shell ./clickgo-native-shell
         "shellVersion": "4.0.2",
         "description": "我的 ClickGo 桌面应用",
         "author": "Author <dev@example.com>",
-        "categories": ["Utility"]
+        "categories": ["Utility"],
+        "targets": {
+            "linux": ["deb", "tar.gz", "appimage"],
+            "win": ["zip", "nsis"],
+            "mac": ["dmg", "zip"]
+        }
     }
 }
 ```

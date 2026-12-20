@@ -25,6 +25,7 @@ import {
     parseFormats,
     parseLinuxDistro,
     readPngInfo,
+    resolveTargetMatrix,
 } from '../native.js';
 
 const tmpRoot = await fs.mkdtemp(path.join(os.tmpdir(), 'clickgo-compiler-test-'));
@@ -94,8 +95,14 @@ try {
     await fs.writeFile(badZipPath, await badZip.generateAsync({ 'type': 'nodebuffer' }));
     await assert.rejects(() => extractZip(badZipPath, path.join(tmpRoot, 'bad-zip-out')), /Unsafe zip entry/);
 
-    // Verify unified format alias normalization (exe -> nsis, tgz -> tar.gz)
+    // Verify unified format alias normalization (exe -> nsis, tgz -> tar.gz) and --platform/--arch all matrix
     assert.deepEqual(parseFormats('exe,tgz,zip', 'win'), ['nsis', 'tar.gz', 'zip']);
+    assert.equal(resolveTargetMatrix('all', 'all').length, 6);
+    assert.deepEqual(resolveTargetMatrix('linux', 'all'), [
+        { 'platform': 'linux', 'arch': 'x64' },
+        { 'platform': 'linux', 'arch': 'arm64' },
+    ]);
+    assert.equal(resolveTargetMatrix('all', 'x64').length, 3);
 
     // 4) Build zero-Rust test project and package for Linux (.deb + .tar.gz + dir), Windows (.zip), macOS (.app + .zip)
     const projDir = path.join(tmpRoot, 'sample-app');

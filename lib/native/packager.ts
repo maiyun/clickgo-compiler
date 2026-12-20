@@ -29,6 +29,7 @@ import {
     normalizePlatform,
     parseFormats,
     pathExists,
+    resolveAppImageRuntime,
     resolveAppImageTool,
     resolveMakensis,
     rustTargetTriple,
@@ -503,14 +504,22 @@ async function packageLinux(ctx: IBundleContext, formats: TFormat[]): Promise<st
             const outImg = path.join(ctx.outDir, `${ctx.slug}-${ctx.version}-linux-${ctx.arch}.AppImage`);
             let appImageToolBin: string | null = null;
             let appImageErr: string | null = null;
+            let crossRuntimeFile: string | null = null;
             try {
-                appImageToolBin = await resolveAppImageTool(ctx.arch, ctx.mirror);
+                const hostArch = normalizeArch(process.arch);
+                appImageToolBin = await resolveAppImageTool(hostArch, ctx.mirror);
+                if (appImageToolBin && (ctx.arch !== hostArch)) {
+                    crossRuntimeFile = await resolveAppImageRuntime(ctx.arch, ctx.mirror);
+                }
             }
             catch (err: any) {
                 appImageErr = err?.message ?? String(err);
             }
             if (appImageToolBin) {
-                const code = await runCommand(appImageToolBin, [appDir, outImg], ctx.workDir, {
+                const toolArgs = crossRuntimeFile
+                    ? ['--runtime-file', crossRuntimeFile, appDir, outImg]
+                    : [appDir, outImg];
+                const code = await runCommand(appImageToolBin, toolArgs, ctx.workDir, {
                     'APPIMAGE_EXTRACT_AND_RUN': '1',
                     'ARCH': ctx.arch === 'arm64' ? 'aarch64' : 'x86_64',
                 });

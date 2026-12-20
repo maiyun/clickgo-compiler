@@ -114,8 +114,10 @@ Use `--native` or `-n` to package a ClickGo desktop application powered by **Cli
 - **Custom Rust mode** (projects containing `Cargo.toml` or `src-tauri/Cargo.toml`): compiles `app/` into `web/app.cga`, then builds the Rust host via `cargo build --release` (or `cargo tauri build` with `--tauri`) and bundles the requested formats.
 
 ```sh
-# Package current directory for the host platform
+# Package current directory for the host platform (or both x64 + arm64 / all 6 targets)
 $ clickgo --native
+$ clickgo --native . --arch all
+$ clickgo --native . --platform all --arch all
 
 # Cross-package zero-Rust apps into specific platforms and formats
 $ clickgo --native --platform linux --format deb,tar.gz
@@ -145,7 +147,12 @@ Add an optional `build` block to `manifest.json` (a single square PNG of 512×51
         "shellVersion": "4.0.2",
         "description": "My ClickGo desktop application",
         "author": "Author <dev@example.com>",
-        "categories": ["Utility"]
+        "categories": ["Utility"],
+        "targets": {
+            "linux": ["deb", "tar.gz", "appimage"],
+            "win": ["zip", "nsis"],
+            "mac": ["dmg", "zip"]
+        }
     }
 }
 ```

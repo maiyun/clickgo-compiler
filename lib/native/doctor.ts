@@ -327,7 +327,7 @@ export async function inspectEnvironment(opts: IDoctorOptions = {}): Promise<IDo
     });
 
     if ((targetPlatform === 'linux') && targetFormats.includes('appimage')) {
-        const appImageBin = await findExistingAppImageTool(targetArch);
+        const appImageBin = await findExistingAppImageTool(hostArch);
         if (appImageBin) {
             items.push({
                 'id': 'appimagetool',

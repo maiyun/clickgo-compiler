@@ -11,6 +11,7 @@ import {
     generateReleaseFeed,
     initNativeProject,
     inspectEnvironment,
+    resolveTargetMatrix,
     runNative,
 } from './native.js';
 import compilerPackage from './package.json' with { type: 'json' };
@@ -32,8 +33,8 @@ program
     .option('-d, --doctor', 'check native packaging & Rust toolchain readiness with install commands')
     .option('-r, --run [path]', 'run native desktop app (project dir, web dir, or .cga file)')
     .option('-n, --native [path]', 'build native desktop package (zero-Rust shell or custom Rust project)')
-    .option('-p, --platform <platform>', 'target platform (linux, win, mac)')
-    .option('--arch <arch>', 'target CPU arch (x64, arm64)')
+    .option('-p, --platform <platform>', 'target platform (linux, win, mac, all)')
+    .option('--arch <arch>', 'target CPU arch (x64, arm64, all)')
     .option('-f, --format <formats>', 'output formats (deb,tar.gz,appimage,zip,nsis,dmg,app,dir,tauri)')
     .option('--shell <path>', 'local prebuilt clickgo-native-shell binary path')
     .option('--shell-version <version>', 'prebuilt clickgo-native-shell version')
@@ -145,21 +146,24 @@ program
         else if (opts.native !== undefined) {
             const projectDir = typeof opts.native === 'string' ? opts.native : process.cwd();
             try {
-                const res = await buildNative({
-                    'projectDir': projectDir,
-                    'platform': opts.platform,
-                    'arch': opts.arch,
-                    'format': opts.format,
-                    'outDir': opts.save,
-                    'icon': opts.icon,
-                    'shellPath': opts.shell,
-                    'shellVersion': opts.shellVersion,
-                    'mirror': opts.mirror,
-                    'useTauri': Boolean(opts.tauri),
-                });
-                console.log(`Native build (${res.mode} / ${res.platform}-${res.arch}) succeeded:`);
-                for (const file of res.artifacts) {
-                    console.log(`  - ${file}`);
+                const targets = resolveTargetMatrix(opts.platform, opts.arch);
+                for (const target of targets) {
+                    const res = await buildNative({
+                        'projectDir': projectDir,
+                        'platform': target.platform,
+                        'arch': target.arch,
+                        'format': opts.format,
+                        'outDir': opts.save,
+                        'icon': opts.icon,
+                        'shellPath': opts.shell,
+                        'shellVersion': opts.shellVersion,
+                        'mirror': opts.mirror,
+                        'useTauri': Boolean(opts.tauri),
+                    });
+                    console.log(`Native build (${res.mode} / ${res.platform}-${res.arch}) succeeded:`);
+                    for (const file of res.artifacts) {
+                        console.log(`  - ${file}`);
+                    }
                 }
             }
             catch (e: any) {

@@ -52,10 +52,30 @@ export function normalizeArch(input?: string): TArch {
     throw new Error(`Unsupported architecture: ${input ?? raw}. Expected x64 or arm64.`);
 }
 
-/** --- 返回目标平台的默认输出格式列表 --- */
+/** --- 解析 --platform / --arch 组合，支持传 all 展开多平台或多架构矩阵 --- */
+export function resolveTargetMatrix(
+    platformInput?: string,
+    archInput?: string
+): Array<{ 'platform': TPlatform; 'arch': TArch; }> {
+    const platforms: TPlatform[] = platformInput?.trim().toLowerCase() === 'all'
+        ? ['linux', 'win', 'mac']
+        : [normalizePlatform(platformInput)];
+    const archs: TArch[] = archInput?.trim().toLowerCase() === 'all'
+        ? ['x64', 'arm64']
+        : [normalizeArch(archInput)];
+    const out: Array<{ 'platform': TPlatform; 'arch': TArch; }> = [];
+    for (const platform of platforms) {
+        for (const arch of archs) {
+            out.push({ 'platform': platform, 'arch': arch });
+        }
+    }
+    return out;
+}
+
+/** --- 返回目标平台的默认输出格式列表（本机打包默认含原生安装包，跨 OS 自动回落免依赖格式） --- */
 export function defaultFormatsFor(platform: TPlatform): TFormat[] {
     if (platform === 'linux') {
-        return ['deb', 'tar.gz'];
+        return process.platform === 'linux' ? ['deb', 'tar.gz', 'appimage'] : ['deb', 'tar.gz'];
     }
     if (platform === 'win') {
         return process.platform === 'win32' ? ['zip', 'nsis'] : ['zip'];
@@ -135,6 +155,20 @@ const appImageToolSpecs: Record<TArch, { 'fileName': string; 'sha256': string; }
     'arm64': {
         'fileName': 'appimagetool-aarch64.AppImage',
         'sha256': 'd6a061996de690434996c2a523eafedd0a23780aaf02d69ce364537e71607e94',
+    },
+};
+
+/** --- 预编译 AppImage type2-runtime 固定版本与官方 Release SHA-256（用于 Linux 跨架构出 AppImage） --- */
+export const appImageRuntimeVersion = '20251108';
+
+const appImageRuntimeSpecs: Record<TArch, { 'fileName': string; 'sha256': string; }> = {
+    'x64': {
+        'fileName': 'runtime-x86_64',
+        'sha256': '2fca8b443c92510f1483a883f60061ad09b46b978b2631c807cd873a47ec260d',
+    },
+    'arm64': {
+        'fileName': 'runtime-aarch64',
+        'sha256': '00cbdfcf917cc6c0ff6d3347d59e0ca1f7f45a6df1a428a0d6d8a78664d87444',
     },
 };
 
@@ -318,20 +352,21 @@ export async function findExistingAppImageTool(arch: TArch): Promise<{ 'bin': st
 }
 
 /**
- * --- 解析并按需自动缓存 Linux appimagetool（仅在 Linux 宿主机自动下载，强校验 SHA-256） ---
- * @param arch 目标架构
+ * --- 解析并按需自动缓存 Linux 宿主机架构的 appimagetool（强校验 SHA-256） ---
+ * @param arch 宿主机架构（默认 process.arch；跨架构打包仍使用宿主机工具并搭配目标 runtime）
  * @param mirror 镜像参数
  * @returns 可执行路径；非 Linux 宿主机返回 null
  */
-export async function resolveAppImageTool(arch: TArch, mirror?: string): Promise<string | null> {
-    const existing = await findExistingAppImageTool(arch);
-    if (existing) {
-        return existing.bin;
-    }
+export async function resolveAppImageTool(arch?: TArch, mirror?: string): Promise<string | null> {
     if (process.platform !== 'linux') {
         return null;
     }
-    const spec = appImageToolSpecs[arch];
+    const hostArch = arch ?? normalizeArch(process.arch);
+    const existing = await findExistingAppImageTool(hostArch);
+    if (existing) {
+        return existing.bin;
+    }
+    const spec = appImageToolSpecs[hostArch];
     const cacheDir = getCompilerCacheDir('tools', 'appimagetool', appImageToolVersion);
     const cached = path.join(cacheDir, spec.fileName);
     const officialUrl = `https://github.com/AppImage/appimagetool/releases/download/${appImageToolVersion}/${spec.fileName}`;
@@ -344,9 +379,43 @@ export async function resolveAppImageTool(arch: TArch, mirror?: string): Promise
     await fs.mkdir(cacheDir, { 'recursive': true });
     const tempFile = path.join(cacheDir, `.dl-${Date.now()}-${spec.fileName}`);
     try {
-        console.log(`Downloading appimagetool v${appImageToolVersion} (${arch}) to user cache...`);
+        console.log(`Downloading appimagetool v${appImageToolVersion} (${hostArch}) to user cache...`);
         await downloadFileWithFallback(candidates, tempFile, spec.sha256);
         await fs.chmod(tempFile, 0o755);
+        await fs.rename(tempFile, cached);
+        return cached;
+    }
+    finally {
+        await fs.rm(tempFile, { 'force': true });
+    }
+}
+
+/**
+ * --- 解析并按需自动缓存指定目标架构的 AppImage type2-runtime（用于 Linux 跨架构打包，强校验 SHA-256） ---
+ * @param targetArch 目标 Linux 架构（x64 / arm64）
+ * @param mirror 镜像参数
+ * @returns runtime 文件绝对路径
+ */
+export async function resolveAppImageRuntime(targetArch: TArch, mirror?: string): Promise<string> {
+    const spec = appImageRuntimeSpecs[targetArch];
+    const cacheDir = getCompilerCacheDir('tools', 'appimage-runtime', appImageRuntimeVersion);
+    const cached = path.join(cacheDir, spec.fileName);
+    if (await pathExists(cached)) {
+        return cached;
+    }
+    const officialUrl =
+        `https://github.com/AppImage/type2-runtime/releases/download/${appImageRuntimeVersion}/${spec.fileName}`;
+    const candidates = buildDownloadCandidates({
+        'officialUrl': officialUrl,
+        'mirror': mirror,
+        'customMirrorEnv': 'CLICKGO_TOOLS_MIRROR',
+    });
+
+    await fs.mkdir(cacheDir, { 'recursive': true });
+    const tempFile = path.join(cacheDir, `.dl-${Date.now()}-${spec.fileName}`);
+    try {
+        console.log(`Downloading AppImage runtime ${appImageRuntimeVersion} (${targetArch}) to user cache...`);
+        await downloadFileWithFallback(candidates, tempFile, spec.sha256);
         await fs.rename(tempFile, cached);
         return cached;
     }
