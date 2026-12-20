@@ -374,8 +374,18 @@ export async function findExistingMakensis(): Promise<{ 'bin': string; 'source':
     if (process.platform === 'win32') {
         const ownCacheDir = getCompilerCacheDir('tools', 'nsis-3');
         const ownBin = await findFileRecursive(ownCacheDir, 'makensis.exe');
-        if (ownBin) {
+        if (ownBin && (await pathExists(path.join(ownCacheDir, 'Stubs')))) {
             return { 'bin': ownBin, 'source': 'cache' };
+        }
+        // --- 检查 Windows 标准 NSIS 安装目录（如 GitHub Actions windows-latest 预装但未加入 PATH） ---
+        const programFilesCandidates = [
+            process.env['ProgramFiles(x86)'] ? path.join(process.env['ProgramFiles(x86)'], 'NSIS', 'makensis.exe') : '',
+            process.env.ProgramFiles ? path.join(process.env.ProgramFiles, 'NSIS', 'makensis.exe') : '',
+        ].filter(Boolean);
+        for (const candidate of programFilesCandidates) {
+            if (await pathExists(candidate)) {
+                return { 'bin': candidate, 'source': 'system install' };
+            }
         }
         // --- 复用用户机器上已缓存的 Tauri NSIS，避免重复下载 ---
         const localAppData = process.env.LOCALAPPDATA ?? path.join(os.homedir(), 'AppData', 'Local');
@@ -418,11 +428,16 @@ export async function resolveMakensis(mirror?: string): Promise<string | null> {
         if (!foundBin) {
             throw new Error('Downloaded NSIS archive does not contain makensis.exe.');
         }
-        // --- 将 makensis.exe 所在目录整体原子落盘，保留 Stubs/Include/Plugins 相对布局 ---
-        const nsisRoot = path.dirname(foundBin);
+        // --- 识别包含 Stubs/Include/Plugins 的 NSIS 根目录（便携包中 makensis.exe 常位于 Bin/ 子目录） ---
+        const binDir = path.dirname(foundBin);
+        const parentDir = path.dirname(binDir);
+        const nsisRoot = (await pathExists(path.join(binDir, 'Stubs')))
+            ? binDir
+            : ((await pathExists(path.join(parentDir, 'Stubs'))) ? parentDir : binDir);
+        const relBin = path.relative(nsisRoot, foundBin);
         await fs.rm(cacheDir, { 'recursive': true, 'force': true });
         await fs.cp(nsisRoot, cacheDir, { 'recursive': true });
-        return path.join(cacheDir, 'makensis.exe');
+        return path.join(cacheDir, relBin);
     }
     finally {
         await fs.rm(tempDir, { 'recursive': true, 'force': true });
