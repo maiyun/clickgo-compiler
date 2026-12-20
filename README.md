@@ -162,6 +162,18 @@ $ clickgo --run ./web --mirror cn
 
 The prebuilt `clickgo-native-shell` runtime and optional user-level packagers (`appimagetool` on Linux, portable NSIS 3 on Windows) are cached automatically in the current user's cache directory (with SHA-256 verification and `--mirror cn` support), so a global installation of ClickGo Compiler requires no write access to global `node_modules`. Windows `.exe` icon/version patching (`resedit`) is bundled directly in dependencies.
 
+## Generate Update Feed (`--feed`)
+
+Use `--feed` to scan a release artifacts directory, compute SHA-256 checksums, and generate `latest.json` and `SHA256SUMS.txt` for GitHub Releases, S3, OSS, or any static CDN:
+
+```sh
+# 1. Full desktop release (collect artifacts from each target OS into ./release first)
+$ clickgo --feed ./release --base-url https://cdn.example.com/myapp/v1.0.0
+
+# 2. Frontend .cga hot-update patch (keeps existing desktop version & platforms in latest.json, updates only cga)
+$ clickgo --feed ./release --cga ./web/app.cga --base-url https://cdn.example.com/myapp/cga
+```
+
 ## Environment Diagnostics (`--doctor`)
 
 Use `--doctor` or `-d` to check toolchain readiness for both **Zero-Rust Shell Mode** and **Custom Rust Mode** and get copy-pasteable idempotent install commands for any missing OS-level build dependencies (custom Rust builds also run this preflight check automatically before invoking `cargo`):

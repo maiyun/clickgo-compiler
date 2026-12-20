@@ -16,6 +16,7 @@ import {
     findExistingAppImageTool,
     findExistingMakensis,
     formatDoctorReport,
+    generateReleaseFeed,
     getLinuxSystemDepsInstallCommand,
     getNsisInstallCommand,
     getRustupInstallCommand,
@@ -350,6 +351,54 @@ try {
     assert.equal(tauriConf.version, undefined, 'tauri.conf.json should omit redundant version');
     const rustIco = await fs.readFile(path.join(initRustDir, 'icons', 'icon.ico'));
     assert.equal(rustIco.readUInt16LE(2), 1, 'generated icon.ico must have valid ICO header');
+
+    // Verify --feed full release generation + .cga hot-update patch preserving desktop version & platforms
+    const feedDir = path.join(tmpRoot, 'feed-release');
+    await fs.mkdir(feedDir, { 'recursive': true });
+    await fs.writeFile(path.join(feedDir, 'demo-1.0.0-win-x64-setup.exe'), 'win-x64-exe');
+    await fs.writeFile(path.join(feedDir, 'demo-1.0.0-win-x64.zip'), 'win-x64-zip');
+    await fs.writeFile(path.join(feedDir, 'demo-1.0.0-win-arm64-setup.exe'), 'win-arm64-exe');
+    await fs.writeFile(path.join(feedDir, 'demo-1.0.0-mac-arm64.dmg'), 'mac-arm64-dmg');
+    await fs.writeFile(path.join(feedDir, 'demo-1.0.0-mac-x64.zip'), 'mac-x64-zip');
+    await fs.writeFile(path.join(feedDir, 'demo_1.0.0_amd64.deb'), 'linux-x64-deb');
+    await fs.writeFile(path.join(feedDir, 'demo-1.0.0-linux-arm64.AppImage'), 'linux-arm64-appimage');
+
+    const fullFeedRes = await generateReleaseFeed({
+        'artifactsDir': feedDir,
+        'baseUrl': 'https://s3.example.com/demo/v1.0.0/',
+        'appVersion': '1.0.0',
+        'notes': 'Initial release',
+    });
+    assert.equal(fullFeedRes.mode, 'full');
+    assert.equal(fullFeedRes.platforms.length, 6);
+    const fullFeedJson = JSON.parse(await fs.readFile(fullFeedRes.feedPath, 'utf8'));
+    assert.equal(fullFeedJson.version, '1.0.0');
+    assert.equal(fullFeedJson.notes, 'Initial release');
+    assert.equal(fullFeedJson.platforms['win-x64'].url, 'https://s3.example.com/demo/v1.0.0/demo-1.0.0-win-x64-setup.exe');
+    assert.equal(fullFeedJson.platforms['linux-arm64'].url, 'https://s3.example.com/demo/v1.0.0/demo-1.0.0-linux-arm64.AppImage');
+    assert.equal(fullFeedJson.platforms['linux-x64'].sha256.length, 64);
+    assert.equal(fullFeedJson.cga, undefined, 'full desktop feed must not blindly inject cga block');
+
+    const cgaSrcFile = path.join(tmpRoot, 'app-1.0.1.cga');
+    await fs.writeFile(cgaSrcFile, '-CGA-hot-patch-1.0.1');
+    const cgaFeedRes = await generateReleaseFeed({
+        'artifactsDir': feedDir,
+        'baseUrl': 'https://s3.example.com/demo/cga',
+        'cgaPath': cgaSrcFile,
+        'cgaVersion': '1.0.1',
+    });
+    assert.equal(cgaFeedRes.mode, 'cga');
+    assert.equal(cgaFeedRes.version, '1.0.0');
+    assert.equal(cgaFeedRes.cgaVersion, '1.0.1');
+    const patchedFeedJson = JSON.parse(await fs.readFile(cgaFeedRes.feedPath, 'utf8'));
+    assert.equal(patchedFeedJson.version, '1.0.0', 'desktop version must remain unchanged on .cga hot update');
+    assert.equal(Object.keys(patchedFeedJson.platforms).length, 6, 'all 6 platform entries must be preserved');
+    assert.equal(patchedFeedJson.cga.version, '1.0.1');
+    assert.equal(patchedFeedJson.cga.url, 'https://s3.example.com/demo/cga/app-1.0.1.cga');
+    assert.equal(patchedFeedJson.cga.sha256.length, 64);
+    const sumsText = await fs.readFile(cgaFeedRes.checksumsPath, 'utf8');
+    assert.match(sumsText, /app-1\.0\.1\.cga/);
+    assert.match(sumsText, /latest\.json/);
 
     // Verify preflight catches missing cross target or missing cargo-tauri cleanly with actionable install commands
     const tauriProbe = cp.spawnSync('cargo', ['tauri', '--version'], { 'stdio': 'ignore' });

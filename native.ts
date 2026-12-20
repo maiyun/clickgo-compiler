@@ -1,5 +1,6 @@
 export { buildNative, runNative } from './lib/native/packager.js';
 export { initNativeProject } from './lib/native/init.js';
+export { generateReleaseFeed } from './lib/native/feed.js';
 export {
     resolveShellBinary,
     defaultShellVersion,
@@ -48,6 +49,8 @@ export type {
     INativeManifest,
     INativeInitOptions,
     INativeInitResult,
+    IReleaseFeedOptions,
+    IReleaseFeedResult,
     INativeBuildOptions,
     INativeRunOptions,
     INativeBuildResult,

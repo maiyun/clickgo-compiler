@@ -111,6 +111,36 @@ export interface INativeInitResult {
     'files': string[];
 }
 
+/** --- clickgo --feed 生成更新清单（latest.json / SHA256SUMS.txt）参数 --- */
+export interface IReleaseFeedOptions {
+    /** --- 存放打包产物的目录（默认 ./release） --- */
+    'artifactsDir': string;
+    /** --- 产物公开下载基址（S3 / OSS / CDN / GitHub Release download URL） --- */
+    'baseUrl': string;
+    /** --- 桌面整包版本号（缺省读取 manifest.json 或从产物文件名推断） --- */
+    'appVersion'?: string;
+    /** --- 仅更新 .cga 热更包时传入 .cga 文件路径 --- */
+    'cgaPath'?: string;
+    /** --- .cga 热更版本号（缺省读取 app/config.json 的 version） --- */
+    'cgaVersion'?: string;
+    /** --- 可选更新说明 --- */
+    'notes'?: string;
+    /** --- 可选输出目录（默认直接写入 artifactsDir） --- */
+    'outDir'?: string;
+    /** --- 项目根目录（用于自动查找 manifest.json 与 app/config.json，默认 cwd） --- */
+    'projectDir'?: string;
+}
+
+/** --- clickgo --feed 生成结果 --- */
+export interface IReleaseFeedResult {
+    'feedPath': string;
+    'checksumsPath': string;
+    'mode': 'full' | 'cga';
+    'version': string;
+    'platforms': string[];
+    'cgaVersion'?: string;
+}
+
 /** --- 工具链诊断单项状态 --- */
 export type TDoctorStatus = 'ok' | 'auto' | 'missing' | 'unsupported';
 

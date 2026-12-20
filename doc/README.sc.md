@@ -162,6 +162,18 @@ $ clickgo --run ./web --mirror cn
 
 `--run` 与 `--native` 所需的预编译 `clickgo-native-shell`、Linux `appimagetool` 以及 Windows 便携版 NSIS 都会按需自动下载并缓存到当前用户缓存目录中（附带 SHA-256 校验与 `--mirror cn` 镜像加速），Windows `.exe` 图标/版本写入（`resedit`）已内置为正式依赖，全局安装 ClickGo Compiler 无需对全局 `node_modules` 拥有写权限。
 
+## 生成更新清单（`--feed`）
+
+使用 `--feed` 扫描打包产物目录，自动计算 SHA-256 并生成 `latest.json` 与 `SHA256SUMS.txt`，适用于 GitHub Releases、自有 S3 / OSS 或静态 CDN：
+
+```sh
+# 1. 桌面整包发布（先将各环境打包产物汇总到 ./release）
+$ clickgo --feed ./release --base-url https://cdn.example.com/myapp/v1.0.0
+
+# 2. 纯前端 .cga 热更新补丁（保留已有 latest.json 中的桌面整包 version 与 platforms，仅更新 cga 字段）
+$ clickgo --feed ./release --cga ./web/app.cga --base-url https://cdn.example.com/myapp/cga
+```
+
 ## 环境体检（`--doctor`）
 
 使用 `--doctor` 或 `-d` 可随时检查当前机器对**免 Rust 通用壳模式**和**自定义 Rust 模式**的就绪状态；若缺少系统级编译依赖（如 Rust、Linux GTK/WebKit 开发包、Xcode CLT、MSVC 或跨端 `makensis`），会按当前系统直接给出可复制执行的**幂等安装命令**（执行自定义 Rust 打包前也会自动运行前置体检）：

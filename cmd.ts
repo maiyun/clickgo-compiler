@@ -5,7 +5,14 @@
 
 import * as cmd from 'commander';
 import * as compiler from './compiler.js';
-import { buildNative, formatDoctorReport, initNativeProject, inspectEnvironment, runNative } from './native.js';
+import {
+    buildNative,
+    formatDoctorReport,
+    generateReleaseFeed,
+    initNativeProject,
+    inspectEnvironment,
+    runNative,
+} from './native.js';
 import compilerPackage from './package.json' with { type: 'json' };
 
 const program = new cmd.Command();
@@ -33,6 +40,12 @@ program
     .option('--mount <prefix=path...>', 'extra static mount for --run')
     .option('--tauri', 'force cargo tauri build for custom Rust projects')
     .option('-m, --mirror <mirror>', 'download mirror URL or cn')
+    .option('--feed [dir]', 'generate latest.json update feed and SHA256SUMS.txt from a release directory')
+    .option('--base-url <url>', 'public download base URL used with --feed (S3/OSS/CDN/GitHub Release)')
+    .option('--app-version <version>', 'desktop package version override for --feed')
+    .option('--cga <path>', 'update only the .cga hot-update block in latest.json when used with --feed')
+    .option('--cga-version <version>', '.cga hot-update version override for --feed --cga')
+    .option('--notes <text>', 'optional release notes included in latest.json')
     // --- control ---
     .option('-c, --control <path...>', 'compile controls')
     // --- theme ---
@@ -62,6 +75,35 @@ program
             }
             catch (e: any) {
                 console.error('Init failed:', e instanceof Error ? e.message : String(e));
+                process.exitCode = 1;
+            }
+        }
+        else if (opts.feed !== undefined) {
+            const artifactsDir = typeof opts.feed === 'string' ? opts.feed : 'release';
+            if (!opts.baseUrl) {
+                console.error('Error: --base-url <url> is required when using --feed.');
+                process.exitCode = 1;
+                return;
+            }
+            try {
+                const res = await generateReleaseFeed({
+                    'artifactsDir': artifactsDir,
+                    'baseUrl': opts.baseUrl,
+                    'appVersion': opts.appVersion,
+                    'cgaPath': opts.cga,
+                    'cgaVersion': opts.cgaVersion,
+                    'notes': opts.notes,
+                    'outDir': opts.save,
+                });
+                const summary = res.mode === 'cga'
+                    ? `cga hot update v${res.cgaVersion ?? ''} (desktop v${res.version})`
+                    : `desktop release v${res.version} (${res.platforms.join(', ')})`;
+                console.log(`Generated update feed (${summary}):`);
+                console.log(`  - ${res.feedPath}`);
+                console.log(`  - ${res.checksumsPath}`);
+            }
+            catch (e: any) {
+                console.error('Feed generation failed:', e instanceof Error ? e.message : String(e));
                 process.exitCode = 1;
             }
         }
