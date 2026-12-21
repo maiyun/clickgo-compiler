@@ -40,7 +40,15 @@ export {
     getLinuxSystemDepsInstallCommand,
     getWindowsMsvcInstallCommand,
 } from './lib/native/doctor.js';
-export { readPngInfo, buildIcoFromPng, buildIcnsFromPng, resolveHicolorDir } from './lib/native/icon.js';
+export {
+    readPngInfo,
+    buildIcoFromPng,
+    buildIcnsFromPng,
+    buildLinuxIconsFromPng,
+    resolveHicolorDir,
+    type IPngInfo,
+    type ILinuxIconEntry,
+} from './lib/native/icon.js';
 export { buildDebPackage, createTar, createTarGz, createZipFromDir, extractTarGz, extractZip } from './lib/native/archive.js';
 export type {
     TPlatform,

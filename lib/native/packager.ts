@@ -18,8 +18,8 @@ import {
 import {
     buildIcnsFromPng,
     buildIcoFromPng,
+    buildLinuxIconsFromPng,
     readPngInfo,
-    resolveHicolorDir,
     type IPngInfo,
 } from './icon.js';
 import { patchWindowsExe } from './pe.js';
@@ -433,19 +433,23 @@ async function packageLinux(ctx: IBundleContext, formats: TFormat[]): Promise<st
                 },
             ];
             if (ctx.icon) {
-                const sizeDir = resolveHicolorDir(ctx.icon.width);
+                const linuxIcons = buildLinuxIconsFromPng(ctx.icon);
                 entries.push(
                     { 'path': './usr/share/icons', 'type': 'dir', 'mode': 0o755 },
-                    { 'path': './usr/share/icons/hicolor', 'type': 'dir', 'mode': 0o755 },
-                    { 'path': `./usr/share/icons/hicolor/${sizeDir}`, 'type': 'dir', 'mode': 0o755 },
-                    { 'path': `./usr/share/icons/hicolor/${sizeDir}/apps`, 'type': 'dir', 'mode': 0o755 },
-                    {
-                        'path': `./usr/share/icons/hicolor/${sizeDir}/apps/${ctx.slug}.png`,
-                        'type': 'file',
-                        'mode': 0o644,
-                        'content': ctx.icon.buffer,
-                    }
+                    { 'path': './usr/share/icons/hicolor', 'type': 'dir', 'mode': 0o755 }
                 );
+                for (const item of linuxIcons) {
+                    entries.push(
+                        { 'path': `./usr/share/icons/hicolor/${item.dir}`, 'type': 'dir', 'mode': 0o755 },
+                        { 'path': `./usr/share/icons/hicolor/${item.dir}/apps`, 'type': 'dir', 'mode': 0o755 },
+                        {
+                            'path': `./usr/share/icons/hicolor/${item.dir}/apps/${ctx.slug}.png`,
+                            'type': 'file',
+                            'mode': 0o644,
+                            'content': item.buffer,
+                        }
+                    );
+                }
             }
             const outDeb = path.join(ctx.outDir, `${ctx.slug}_${ctx.version}_${debArch}.deb`);
             await buildDebPackage({
@@ -495,7 +499,10 @@ async function packageLinux(ctx: IBundleContext, formats: TFormat[]): Promise<st
             const appDesktop = buildDesktopEntry(ctx).replace(`Exec=/usr/bin/${ctx.slug} %U`, `Exec=${ctx.slug} %U`);
             await fs.writeFile(path.join(appDir, `${ctx.slug}.desktop`), appDesktop, 'utf8');
             if (ctx.icon) {
-                await fs.writeFile(path.join(appDir, `${ctx.slug}.png`), ctx.icon.buffer);
+                const linuxIcons = buildLinuxIconsFromPng(ctx.icon);
+                const appImageIcon = linuxIcons.find((item) => item.size === 256)
+                    ?? linuxIcons[linuxIcons.length - 1];
+                await fs.writeFile(path.join(appDir, `${ctx.slug}.png`), appImageIcon.buffer);
             }
             if (process.platform !== 'win32') {
                 await fs.chmod(appBin, 0o755);

@@ -4,11 +4,13 @@ import * as fs from 'node:fs/promises';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import JSZip from 'jszip';
+import * as reseditMod from 'resedit';
 import {
     assertRustPreflightReady,
     buildDownloadCandidates,
     buildIcnsFromPng,
     buildIcoFromPng,
+    buildLinuxIconsFromPng,
     buildNative,
     createTarGz,
     extractTarGz,
@@ -32,14 +34,22 @@ import {
 const tmpRoot = await fs.mkdtemp(path.join(os.tmpdir(), 'clickgo-compiler-test-'));
 
 try {
-    // 1) Prepare a minimal synthetic valid 512x512 PNG header fixture (or use real icon if available).
-    const demoIcon = '/home/yunboo/lshare/clickgo-native/examples/demo/icons/icon.png';
+    // 1) Prepare a real high-res PNG icon fixture (fall back to synthetic minimal PNG if absent).
+    const candidateIcons = [
+        '/home/yunboo/lshare/notepad/icons/icon.png',
+        '/home/yunboo/lshare/clickgo-native/examples/demo/icons/icon.png',
+    ];
     let iconPath = path.join(tmpRoot, 'icon.png');
-    try {
-        await fs.copyFile(demoIcon, iconPath);
+    let hasRealIcon = false;
+    for (const candidate of candidateIcons) {
+        try {
+            await fs.copyFile(candidate, iconPath);
+            hasRealIcon = true;
+            break;
+        }
+        catch {}
     }
-    catch {
-        // Fallback minimal PNG header (valid signature + IHDR 512x512)
+    if (!hasRealIcon) {
         const fakePng = Buffer.alloc(33, 0);
         Buffer.from([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]).copy(fakePng, 0);
         fakePng.writeUInt32BE(13, 8);
@@ -49,20 +59,89 @@ try {
         await fs.writeFile(iconPath, fakePng);
     }
 
-    // 2) Verify PNG -> ICO and PNG -> ICNS conversion
+    // 2) Verify PNG -> multi-size ICO, ICNS, and Linux hicolor icons
     const pngInfo = await readPngInfo(iconPath);
     assert.ok(pngInfo.width > 0 && pngInfo.height > 0);
     const ico = buildIcoFromPng(pngInfo);
     assert.equal(ico.readUInt16LE(0), 0);
     assert.equal(ico.readUInt16LE(2), 1);
-    assert.equal(ico.readUInt16LE(4), 1);
-    assert.equal(ico.readUInt32LE(14), pngInfo.buffer.length);
-    assert.ok(ico.subarray(22, 30).equals(pngInfo.buffer.subarray(0, 8)));
+    const icoCount = ico.readUInt16LE(4);
+    if (hasRealIcon) {
+        const expectedIcoSizes = [16, 24, 32, 48, 64, 128, 256].filter((s) => s <= Math.max(pngInfo.width, pngInfo.height));
+        assert.equal(icoCount, expectedIcoSizes.length);
+        for (let i = 0; i < expectedIcoSizes.length; ++i) {
+            const size = expectedIcoSizes[i];
+            const entryOff = 6 + (i * 16);
+            assert.equal(ico.readUInt8(entryOff), size >= 256 ? 0 : size);
+            assert.equal(ico.readUInt8(entryOff + 1), size >= 256 ? 0 : size);
+            const dataLen = ico.readUInt32LE(entryOff + 8);
+            const dataOff = ico.readUInt32LE(entryOff + 12);
+            const frameBuf = ico.subarray(dataOff, dataOff + dataLen);
+            if (size >= 256) {
+                assert.ok(frameBuf.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A])));
+                assert.equal(frameBuf.readUInt32BE(16), 256);
+                assert.equal(frameBuf.readUInt32BE(20), 256);
+            }
+            else {
+                assert.equal(frameBuf.readUInt32LE(0), 40);
+                assert.equal(frameBuf.readInt32LE(4), size);
+                assert.equal(frameBuf.readInt32LE(8), size * 2);
+            }
+        }
+        const resedit = reseditMod.default ?? reseditMod;
+        const parsedIconFile = resedit.Data.IconFile.from(ico);
+        assert.equal(parsedIconFile.icons.length, expectedIcoSizes.length);
+    }
+    else {
+        assert.equal(icoCount, 1);
+    }
 
     const icns = buildIcnsFromPng(pngInfo);
     assert.equal(icns.subarray(0, 4).toString('ascii'), 'icns');
     assert.equal(icns.readUInt32BE(4), icns.length);
-    assert.ok(['ic08', 'ic09', 'ic10'].includes(icns.subarray(8, 12).toString('ascii')));
+    if (hasRealIcon) {
+        const icnsMap = new Map([
+            ['icp4', 16], ['icp5', 32], ['icp6', 64], ['ic07', 128], ['ic08', 256], ['ic09', 512], ['ic10', 1024],
+        ]);
+        const seenTypes = [];
+        let cursor = 8;
+        while (cursor < icns.length) {
+            const chunkType = icns.subarray(cursor, cursor + 4).toString('ascii');
+            const chunkLen = icns.readUInt32BE(cursor + 4);
+            const pngSlice = icns.subarray(cursor + 8, cursor + chunkLen);
+            const expectedSize = icnsMap.get(chunkType);
+            assert.ok(expectedSize, `unexpected ICNS chunk type: ${chunkType}`);
+            assert.equal(pngSlice.readUInt32BE(16), expectedSize);
+            assert.equal(pngSlice.readUInt32BE(20), expectedSize);
+            seenTypes.push(chunkType);
+            cursor += chunkLen;
+        }
+        assert.ok(seenTypes.includes('icp4') && seenTypes.includes('ic08'));
+    }
+    else {
+        assert.ok(['ic08', 'ic09', 'ic10'].includes(icns.subarray(8, 12).toString('ascii')));
+    }
+
+    const linuxIcons = buildLinuxIconsFromPng(pngInfo);
+    assert.ok(linuxIcons.length >= 1);
+    if (hasRealIcon) {
+        assert.ok(linuxIcons.some((item) => item.dir === '48x48'));
+        assert.ok(linuxIcons.some((item) => item.dir === '256x256'));
+        for (const item of linuxIcons) {
+            assert.equal(item.buffer.readUInt32BE(16), item.size);
+            assert.equal(item.buffer.readUInt32BE(20), item.size);
+        }
+    }
+
+    // Verify graceful fallback on header-only synthetic PNG without IDAT
+    const headerOnlyPng = Buffer.alloc(33, 0);
+    Buffer.from([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]).copy(headerOnlyPng, 0);
+    headerOnlyPng.writeUInt32BE(13, 8);
+    headerOnlyPng.write('IHDR', 12, 'ascii');
+    headerOnlyPng.writeUInt32BE(512, 16);
+    headerOnlyPng.writeUInt32BE(512, 20);
+    const fallbackIco = buildIcoFromPng({ 'width': 512, 'height': 512, 'buffer': headerOnlyPng });
+    assert.equal(fallbackIco.readUInt16LE(4), 1);
 
     // 3) Verify pure-TS tar.gz roundtrip & traversal rejection
     const tgzPath = path.join(tmpRoot, 'sample.tar.gz');
