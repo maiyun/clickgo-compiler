@@ -28,15 +28,32 @@ export interface INativeClickGoConfig {
     'url'?: string;
 }
 
+/** --- manifest.json 中可选的窗口与启动页配置 --- */
+export interface INativeWindowConfig {
+    'width'?: number;
+    'height'?: number;
+    'minWidth'?: number;
+    'minHeight'?: number;
+    'splashWidth'?: number;
+    'splashHeight'?: number;
+    'splashLogo'?: string;
+    'frame'?: boolean;
+    'resizable'?: boolean;
+    'showOnStart'?: boolean;
+    'quitOnClose'?: boolean;
+    'disableLinuxDmabuf'?: boolean;
+    'background'?: string;
+}
+
 /** --- ClickGo Native 清单（manifest.json）结构 --- */
 export interface INativeManifest {
     'id': string;
     'name': string;
     'version'?: string;
-    'entry'?: string;
     'app'?: string;
     'icon'?: string;
     'clickgo'?: INativeClickGoConfig;
+    'window'?: INativeWindowConfig;
     'build'?: INativeBuildConfig;
     [key: string]: any;
 }

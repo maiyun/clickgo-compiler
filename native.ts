@@ -58,6 +58,7 @@ export type {
     TLinuxDistro,
     INativeBuildConfig,
     INativeClickGoConfig,
+    INativeWindowConfig,
     INativeManifest,
     INativeInitOptions,
     INativeInitResult,
