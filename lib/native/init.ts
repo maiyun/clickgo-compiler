@@ -7,7 +7,7 @@ import { pathExists } from './tools.js';
 import type { INativeInitOptions, INativeInitResult } from './types.js';
 
 /** --- 新建项目默认使用的 ClickGo 前端运行时版本 --- */
-const defaultClickGoVersion = '9.0.0';
+const defaultClickGoVersion = '9.1.1';
 
 // ============================
 // --- 纯 TS 生成默认 PNG 图标 ---
