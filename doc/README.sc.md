@@ -139,7 +139,7 @@ $ clickgo --native --shell ./clickgo-native-shell
     "name": "My ClickGo App",
     "version": "1.0.0",
     "clickgo": {
-        "version": "9.0.0"
+        "version": "10.0.0"
     },
     "build": {
         "outDir": "release",

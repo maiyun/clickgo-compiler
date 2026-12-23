@@ -22,6 +22,7 @@ import {
     readPngInfo,
     type IPngInfo,
 } from './icon.js';
+import { defaultClickGoVersion } from './init.js';
 import { patchWindowsExe } from './pe.js';
 import { resolveShellBinary } from './shell.js';
 import {
@@ -1064,7 +1065,7 @@ export async function runNative(opts: INativeRunOptions): Promise<number> {
             'version': '0.1.0',
             'app': fileName,
             'clickgo': {
-                'version': '9.0.0',
+                'version': defaultClickGoVersion,
             },
             'window': {
                 'frame': false,

@@ -6,8 +6,8 @@ import { defaultShellVersion } from './shell.js';
 import { pathExists } from './tools.js';
 import type { INativeInitOptions, INativeInitResult } from './types.js';
 
-/** --- 新建项目默认使用的 ClickGo 前端运行时版本 --- */
-const defaultClickGoVersion = '9.1.1';
+/** --- 新建项目与单文件运行默认使用的 ClickGo 前端运行时版本 --- */
+export const defaultClickGoVersion = '10.0.0';
 
 // ============================
 // --- 纯 TS 生成默认 PNG 图标 ---

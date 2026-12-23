@@ -5,7 +5,7 @@ import { buildDownloadCandidates, downloadFileWithFallback, getCompilerCacheDir 
 import type { TArch, TPlatform } from './types.js';
 
 /** --- 默认拉取的预编译通用壳版本（可在 manifest.json 的 build.shellVersion 或 --shell-version 覆盖） --- */
-export const defaultShellVersion = '4.0.6';
+export const defaultShellVersion = '4.0.7';
 
 /** --- 官方预编译通用壳 GitHub Release 下载基址 --- */
 const officialReleaseBase = 'https://github.com/maiyun/clickgo-native/releases/download';
