@@ -95,7 +95,9 @@ export function parseFormats(
     platform: TPlatform,
     fallbackTargets?: TFormat[]
 ): TFormat[] {
-    const allowed = new Set<string>(['deb', 'tar.gz', 'appimage', 'zip', 'nsis', 'dmg', 'app', 'dir', 'tauri']);
+    const allowed = new Set<string>([
+        'deb', 'tar.gz', 'appimage', 'flatpak', 'zip', 'nsis', 'dmg', 'app', 'dir', 'tauri',
+    ]);
     let rawList: string[];
     if (Array.isArray(input)) {
         rawList = input.flatMap((s) => s.split(','));
@@ -136,6 +138,16 @@ export function rustTargetTriple(platform: TPlatform, arch: TArch): string {
         return arch === 'arm64' ? 'aarch64-pc-windows-msvc' : 'x86_64-pc-windows-msvc';
     }
     return arch === 'arm64' ? 'aarch64-apple-darwin' : 'x86_64-apple-darwin';
+}
+
+/** --- 默认 Flatpak GNOME 底座（内置 GTK 3 + WebKitGTK 4.1） --- */
+export const defaultFlatpakRuntime = 'org.gnome.Platform';
+export const defaultFlatpakSdk = 'org.gnome.Sdk';
+export const defaultFlatpakRuntimeVersion = '48';
+
+/** --- 将架构映射为 Flatpak 架构标识 --- */
+export function flatpakArch(arch: TArch): 'x86_64' | 'aarch64' {
+    return arch === 'arm64' ? 'aarch64' : 'x86_64';
 }
 
 /** --- 中国大陆 GitHub Release 加速代理回退列表（配合 SHA-256 校验防篡改） --- */

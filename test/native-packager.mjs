@@ -8,23 +8,29 @@ import * as reseditMod from 'resedit';
 import {
     assertRustPreflightReady,
     buildDownloadCandidates,
+    buildFlatpakDesktopEntry,
+    buildFlatpakManifestJson,
+    buildFlatpakMetainfoXml,
     buildIcnsFromPng,
     buildIcoFromPng,
     buildLinuxIconsFromPng,
     buildNative,
     createTarGz,
+    deriveFlatpakFinishArgs,
     extractTarGz,
     extractZip,
     findExistingAppImageTool,
     findExistingMakensis,
     formatDoctorReport,
     generateReleaseFeed,
+    getFlatpakInstallCommand,
     getLinuxSystemDepsInstallCommand,
     getNsisInstallCommand,
     getRustupInstallCommand,
     getWindowsMsvcInstallCommand,
     initNativeProject,
     inspectEnvironment,
+    normalizeFlatpakAppId,
     parseFormats,
     parseLinuxDistro,
     readPngInfo,
@@ -529,7 +535,127 @@ try {
         );
     }
 
-    console.log('All clickgo-compiler zero-Electron native packager & doctor checks passed (Linux .deb/.tar.gz/dir, Win .zip, macOS .app/.zip, ICO/ICNS, doctor/preflight).');
+    // 5) Verify Flatpak helpers, manifest/metainfo generation, packaging, and --doctor probes
+    assert.deepEqual(parseFormats('deb,flatpak', 'linux'), ['deb', 'flatpak']);
+    assert.equal(normalizeFlatpakAppId('net.maiyun.clickgo-notepad', 'clickgo-notepad'), 'net.maiyun.clickgo-notepad');
+    assert.equal(normalizeFlatpakAppId('net.maiyun', 'demo'), 'net.maiyun.demo');
+    assert.equal(normalizeFlatpakAppId('123.app.my tool', 'demo'), '_123.app.my_tool');
+    assert.equal(normalizeFlatpakAppId('', 'my-app'), 'io.clickgo.my-app');
+
+    const baseFinishArgs = deriveFlatpakFinishArgs({
+        'id': 'net.maiyun.sample',
+        'name': 'Sample',
+        'version': '1.0.0',
+    });
+    assert.ok(baseFinishArgs.includes('--socket=wayland'));
+    assert.ok(baseFinishArgs.includes('--socket=fallback-x11'));
+    assert.ok(!baseFinishArgs.includes('--talk-name=org.freedesktop.secrets'));
+    assert.ok(!baseFinishArgs.includes('--talk-name=org.kde.StatusNotifierWatcher'));
+
+    const richFinishArgs = deriveFlatpakFinishArgs({
+        'id': 'net.maiyun.sample',
+        'name': 'Sample',
+        'version': '1.0.0',
+        'permissions': ['secret.read', { 'permission': 'fs.read' }],
+        'tray': { 'enabled': true },
+        'build': {
+            'flatpak': {
+                'finishArgs': ['--filesystem=xdg-documents', '--socket=wayland'],
+            },
+        },
+    });
+    assert.ok(richFinishArgs.includes('--talk-name=org.freedesktop.secrets'));
+    assert.ok(richFinishArgs.includes('--talk-name=org.kde.StatusNotifierWatcher'));
+    assert.ok(richFinishArgs.includes('--filesystem=xdg-documents'));
+    assert.equal(richFinishArgs.filter((a) => a === '--socket=wayland').length, 1);
+
+    const fpDesktop = buildFlatpakDesktopEntry({
+        'appId': 'net.maiyun.sample',
+        'name': 'ClickGo Sample App',
+        'description': 'Test desc',
+        'slug': 'sample',
+        'categories': ['Development', 'Utility'],
+    });
+    assert.match(fpDesktop, /^Exec=sample %U$/m);
+    assert.match(fpDesktop, /^Icon=net\.maiyun\.sample$/m);
+    assert.match(fpDesktop, /^Categories=Development;Utility;$/m);
+
+    const fpMeta = buildFlatpakMetainfoXml({
+        'appId': 'net.maiyun.sample',
+        'name': 'ClickGo & Sample',
+        'description': 'Desc <tag>',
+        'author': 'ClickGo Team',
+        'version': '1.2.3',
+        'releaseDate': '2026-04-01',
+    });
+    assert.match(fpMeta, /<id>net\.maiyun\.sample<\/id>/);
+    assert.match(fpMeta, /<name>ClickGo &amp; Sample<\/name>/);
+    assert.match(fpMeta, /<summary>Desc &lt;tag&gt;<\/summary>/);
+    assert.match(fpMeta, /<launchable type="desktop-id">net\.maiyun\.sample\.desktop<\/launchable>/);
+    assert.match(fpMeta, /<release version="1\.2\.3" date="2026-04-01"\/>/);
+
+    const fpManifest = buildFlatpakManifestJson({
+        'appId': 'net.maiyun.sample',
+        'slug': 'sample',
+        'runtime': 'org.gnome.Platform',
+        'runtimeVersion': '48',
+        'sdk': 'org.gnome.Sdk',
+        'finishArgs': baseFinishArgs,
+        'iconDirs': ['48x48', '256x256'],
+    });
+    assert.equal(fpManifest.id, 'net.maiyun.sample');
+    assert.equal(fpManifest.command, 'sample');
+    const fpCmds = fpManifest.modules[0]['build-commands'].join('\n');
+    assert.match(fpCmds, /\/app\/lib\/sample\/sample/);
+    assert.match(fpCmds, /\/app\/lib\/sample\/web/);
+    assert.match(fpCmds, /ln -s \/app\/lib\/sample\/sample \/app\/bin\/sample/);
+    assert.match(fpCmds, /\/app\/share\/applications\/net\.maiyun\.sample\.desktop/);
+    assert.match(fpCmds, /\/app\/share\/metainfo\/net\.maiyun\.sample\.metainfo\.xml/);
+    assert.match(fpCmds, /\/app\/share\/icons\/hicolor\/256x256\/apps\/net\.maiyun\.sample\.png/);
+
+    assert.match(getFlatpakInstallCommand('debian'), /apt-get install -y flatpak flatpak-builder/);
+    assert.match(getFlatpakInstallCommand('redhat'), /dnf install -y flatpak flatpak-builder/);
+    assert.match(getFlatpakInstallCommand('arch'), /pacman -S --needed --noconfirm flatpak flatpak-builder/);
+    assert.match(getFlatpakInstallCommand('suse'), /zypper --non-interactive install flatpak flatpak-builder/);
+
+    const fpDoctor = await inspectEnvironment({
+        'platform': 'linux',
+        'arch': 'x64',
+        'format': 'flatpak',
+    });
+    const fpBuilderItem = fpDoctor.items.find((i) => i.id === 'flatpak-builder');
+    assert.ok(fpBuilderItem, 'doctor must report flatpak-builder when format includes flatpak');
+    if (process.platform === 'linux') {
+        const fpRuntimeItem = fpDoctor.items.find((i) => i.id === 'flatpak-runtime');
+        assert.ok(fpRuntimeItem, 'doctor on Linux must report flatpak-runtime');
+    }
+
+    const fpBuildRes = await buildNative({
+        'projectDir': projDir,
+        'platform': 'linux',
+        'arch': 'x64',
+        'format': 'flatpak',
+        'outDir': outDir,
+        'shellPath': shellBin,
+    });
+    assert.equal(fpBuildRes.artifacts.length, 1);
+    const fpArtifact = fpBuildRes.artifacts[0];
+    assert.ok(
+        fpArtifact.endsWith('.flatpak') || fpArtifact.endsWith('.flatpak-stage'),
+        `unexpected flatpak artifact: ${fpArtifact}`
+    );
+    if (fpArtifact.endsWith('.flatpak-stage')) {
+        const stagedJson = JSON.parse(await fs.readFile(path.join(fpArtifact, 'net.maiyun.sample.json'), 'utf8'));
+        assert.equal(stagedJson.id, 'net.maiyun.sample');
+        assert.equal(stagedJson.command, 'sample');
+        assert.ok(await fs.stat(path.join(fpArtifact, 'README.txt')).then(() => true).catch(() => false));
+        assert.ok(await fs.stat(path.join(fpArtifact, 'payload', 'sample')).then(() => true).catch(() => false));
+        assert.ok(await fs.stat(path.join(fpArtifact, 'payload', 'web', 'manifest.json')).then(() => true).catch(() => false));
+        assert.ok(await fs.stat(path.join(fpArtifact, 'payload', 'net.maiyun.sample.desktop')).then(() => true).catch(() => false));
+        assert.ok(await fs.stat(path.join(fpArtifact, 'payload', 'net.maiyun.sample.metainfo.xml')).then(() => true).catch(() => false));
+    }
+
+    console.log('All clickgo-compiler zero-Electron native packager & doctor checks passed (Linux .deb/.tar.gz/dir/flatpak, Win .zip, macOS .app/.zip, ICO/ICNS, doctor/preflight).');
 }
 finally {
     await fs.rm(tmpRoot, { 'recursive': true, 'force': true });

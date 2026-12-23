@@ -110,7 +110,7 @@ $ clickgo --init my-app --rust
 
 Use `--native` or `-n` to package a ClickGo desktop application powered by **ClickGo Native**:
 
-- **Zero-Rust mode** (projects with `manifest.json` and `app/` or `web/app.cga`): automatically compiles `app/` into `app.cga`, downloads and caches the prebuilt `clickgo-native-shell` binary for the target platform, converts a single PNG icon into `.ico` / `.icns` / Linux desktop icons, and builds ready-to-distribute packages (`.deb`, `.tar.gz`, `.AppImage`, `.zip`, NSIS `.exe`, `.app`, `.dmg`).
+- **Zero-Rust mode** (projects with `manifest.json` and `app/` or `web/app.cga`): automatically compiles `app/` into `app.cga`, downloads and caches the prebuilt `clickgo-native-shell` binary for the target platform, converts a single PNG icon into `.ico` / `.icns` / Linux desktop icons, and builds ready-to-distribute packages (`.deb`, `.tar.gz`, `.AppImage`, optional `.flatpak`, `.zip`, NSIS `.exe`, `.app`, `.dmg`).
 - **Custom Rust mode** (projects containing `Cargo.toml` or `src-tauri/Cargo.toml`): compiles `app/` into `web/app.cga`, then builds the Rust host via `cargo build --release` (or `cargo tauri build` with `--tauri`) and bundles the requested formats.
 
 ```sh
@@ -121,6 +121,7 @@ $ clickgo --native . --platform all --arch all
 
 # Cross-package zero-Rust apps into specific platforms and formats
 $ clickgo --native --platform linux --format deb,tar.gz
+$ clickgo --native --platform linux --format flatpak
 $ clickgo --native --platform win --format zip,nsis
 $ clickgo --native --platform mac --arch arm64 --format dmg,zip
 

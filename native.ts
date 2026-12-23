@@ -16,6 +16,10 @@ export {
     defaultFormatsFor,
     parseFormats,
     rustTargetTriple,
+    flatpakArch,
+    defaultFlatpakRuntime,
+    defaultFlatpakSdk,
+    defaultFlatpakRuntimeVersion,
     getCacheRoot,
     getCompilerCacheDir,
     buildDownloadCandidates,
@@ -36,6 +40,7 @@ export {
     detectLinuxDistro,
     parseLinuxDistro,
     getNsisInstallCommand,
+    getFlatpakInstallCommand,
     getRustupInstallCommand,
     getLinuxSystemDepsInstallCommand,
     getWindowsMsvcInstallCommand,
@@ -50,6 +55,17 @@ export {
     type ILinuxIconEntry,
 } from './lib/native/icon.js';
 export { buildDebPackage, createTar, createTarGz, createZipFromDir, extractTarGz, extractZip } from './lib/native/archive.js';
+export {
+    normalizeFlatpakAppId,
+    deriveFlatpakFinishArgs,
+    buildFlatpakDesktopEntry,
+    buildFlatpakMetainfoXml,
+    buildFlatpakManifestJson,
+    probeFlatpakEnvironment,
+    packageFlatpak,
+    type IFlatpakPackageOptions,
+    type IFlatpakRuntimeProbe,
+} from './lib/native/flatpak.js';
 export type {
     TPlatform,
     TArch,
@@ -57,6 +73,7 @@ export type {
     TDoctorStatus,
     TLinuxDistro,
     INativeBuildConfig,
+    INativeFlatpakConfig,
     INativeClickGoConfig,
     INativeWindowConfig,
     INativeManifest,

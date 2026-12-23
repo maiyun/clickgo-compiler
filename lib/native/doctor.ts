@@ -2,6 +2,7 @@ import * as cp from 'child_process';
 import * as fs from 'fs/promises';
 import * as path from 'path';
 import { isReseditAvailable } from './pe.js';
+import { probeFlatpakEnvironment } from './flatpak.js';
 import { defaultShellVersion, getCachedShellPath } from './shell.js';
 import {
     appImageToolVersion,
@@ -108,6 +109,24 @@ export function getNsisInstallCommand(hostPlatform: TPlatform, distro?: TLinuxDi
         return 'sudo zypper --non-interactive install nsis';
     }
     return 'sudo apt-get update && sudo apt-get install -y nsis';
+}
+
+/**
+ * --- 生成在当前 Linux 宿主机安装 Flatpak 与 flatpak-builder 的幂等命令 ---
+ * @param distro Linux 发行版家族
+ * @returns 一键幂等安装命令
+ */
+export function getFlatpakInstallCommand(distro?: TLinuxDistro): string {
+    if (distro === 'redhat') {
+        return 'sudo dnf install -y flatpak flatpak-builder';
+    }
+    if (distro === 'arch') {
+        return 'sudo pacman -S --needed --noconfirm flatpak flatpak-builder';
+    }
+    if (distro === 'suse') {
+        return 'sudo zypper --non-interactive install flatpak flatpak-builder';
+    }
+    return 'sudo apt-get update && sudo apt-get install -y flatpak flatpak-builder';
 }
 
 /**
@@ -420,6 +439,69 @@ export async function inspectEnvironment(opts: IDoctorOptions = {}): Promise<IDo
                 'status': 'unsupported',
                 'detail': 'requires a Linux host; use --format deb,tar.gz for cross-platform packaging',
             });
+        }
+    }
+
+    if ((targetPlatform === 'linux') && targetFormats.includes('flatpak')) {
+        if (hostPlatform !== 'linux') {
+            items.push({
+                'id': 'flatpak-builder',
+                'category': 'packager',
+                'label': 'Linux Flatpak builder (flatpak-builder)',
+                'status': 'unsupported',
+                'detail': 'requires a Linux host; on Windows/macOS clickgo --native stages a ready-to-build .flatpak-stage directory',
+            });
+        }
+        else {
+            const fpProbe = await probeFlatpakEnvironment(targetArch);
+            const toolsInstallCmd = getFlatpakInstallCommand(linuxDistro);
+            if (fpProbe.flatpakInstalled && fpProbe.builderInstalled) {
+                items.push({
+                    'id': 'flatpak-builder',
+                    'category': 'packager',
+                    'label': 'Linux Flatpak builder (flatpak + flatpak-builder)',
+                    'status': 'ok',
+                    'detail': 'flatpak and flatpak-builder found in PATH',
+                });
+            }
+            else {
+                items.push({
+                    'id': 'flatpak-builder',
+                    'category': 'packager',
+                    'label': 'Linux Flatpak builder (flatpak + flatpak-builder)',
+                    'status': 'missing',
+                    'detail': 'missing flatpak or flatpak-builder (build falls back to .flatpak-stage directory)',
+                    'installCmd': toolsInstallCmd,
+                });
+            }
+            const runtimeRef = `${fpProbe.runtime}//${fpProbe.runtimeVersion}`;
+            const sdkRef = `${fpProbe.sdk}//${fpProbe.runtimeVersion}`;
+            const missingRefs: string[] = [];
+            if (!fpProbe.runtimeInstalled) {
+                missingRefs.push(runtimeRef);
+            }
+            if (!fpProbe.sdkInstalled) {
+                missingRefs.push(sdkRef);
+            }
+            if (missingRefs.length === 0) {
+                items.push({
+                    'id': 'flatpak-runtime',
+                    'category': 'packager',
+                    'label': `Flatpak GNOME runtime (${runtimeRef} + ${sdkRef})`,
+                    'status': 'ok',
+                    'detail': 'installed locally',
+                });
+            }
+            else {
+                items.push({
+                    'id': 'flatpak-runtime',
+                    'category': 'packager',
+                    'label': `Flatpak GNOME runtime (${runtimeRef} + ${sdkRef})`,
+                    'status': 'missing',
+                    'detail': `missing ${missingRefs.join(', ')} (required to compile .flatpak bundle)`,
+                    'installCmd': `flatpak remote-add --if-not-exists --user flathub https://dl.flathub.org/repo/flathub.flatpakrepo && flatpak install --user -y flathub ${missingRefs.join(' ')}`,
+                });
+            }
         }
     }
 

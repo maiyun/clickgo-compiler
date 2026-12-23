@@ -35,7 +35,7 @@ program
     .option('-n, --native [path]', 'build native desktop package (zero-Rust shell or custom Rust project)')
     .option('-p, --platform <platform>', 'target platform (linux, win, mac, all)')
     .option('--arch <arch>', 'target CPU arch (x64, arm64, all)')
-    .option('-f, --format <formats>', 'output formats (deb,tar.gz,appimage,zip,nsis,dmg,app,dir,tauri)')
+    .option('-f, --format <formats>', 'output formats (deb,tar.gz,appimage,flatpak,zip,nsis,dmg,app,dir,tauri)')
     .option('--shell <path>', 'local prebuilt clickgo-native-shell binary path')
     .option('--shell-version <version>', 'prebuilt clickgo-native-shell version')
     .option('--mount <prefix=path...>', 'extra static mount for --run')

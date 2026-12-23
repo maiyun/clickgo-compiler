@@ -110,7 +110,7 @@ $ clickgo --init my-app --rust
 
 使用 `--native` 或 `-n` 参数基于 **ClickGo Native** 打包桌面安装包：
 
-- **免 Rust 通用壳模式**（项目包含 `manifest.json` 与 `app/` 或 `web/app.cga`）：自动将 `app/` 编译为 `app.cga`，下载并缓存目标平台的预编译 `clickgo-native-shell` 通用壳，自动将单张 PNG 转换为 `.ico` / `.icns` / Linux 桌面图标，直接产出 `.deb`、`.tar.gz`、`.AppImage`、`.zip`、NSIS `.exe`、`.app`、`.dmg` 等格式。
+- **免 Rust 通用壳模式**（项目包含 `manifest.json` 与 `app/` 或 `web/app.cga`）：自动将 `app/` 编译为 `app.cga`，下载并缓存目标平台的预编译 `clickgo-native-shell` 通用壳，自动将单张 PNG 转换为 `.ico` / `.icns` / Linux 桌面图标，直接产出 `.deb`、`.tar.gz`、`.AppImage`、可选 `.flatpak`、`.zip`、NSIS `.exe`、`.app`、`.dmg` 等格式。
 - **自定义 Rust 项目模式**（项目包含 `Cargo.toml` 或 `src-tauri/Cargo.toml`）：先自动编译 `app/` 为 `web/app.cga`，再通过 `cargo build --release`（或携带 `--tauri` 走 `cargo tauri build`）编译并打成目标格式安装包。
 
 ```sh
@@ -121,6 +121,7 @@ $ clickgo --native . --platform all --arch all
 
 # 跨平台指定目标与输出格式（免 Rust 即可跨端出包）
 $ clickgo --native --platform linux --format deb,tar.gz
+$ clickgo --native --platform linux --format flatpak
 $ clickgo --native --platform win --format zip,nsis
 $ clickgo --native --platform mac --arch arm64 --format dmg,zip
 

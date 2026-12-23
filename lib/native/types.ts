@@ -5,7 +5,19 @@ export type TPlatform = 'linux' | 'win' | 'mac';
 export type TArch = 'x64' | 'arm64';
 
 /** --- 支持的输出安装包格式 --- */
-export type TFormat = 'deb' | 'tar.gz' | 'appimage' | 'zip' | 'nsis' | 'dmg' | 'app' | 'dir' | 'tauri';
+export type TFormat = 'deb' | 'tar.gz' | 'appimage' | 'flatpak' | 'zip' | 'nsis' | 'dmg' | 'app' | 'dir' | 'tauri';
+
+/** --- manifest.json 中可选的 Linux Flatpak 打包配置 --- */
+export interface INativeFlatpakConfig {
+    /** --- Flatpak 运行底座名称，默认 org.gnome.Platform --- */
+    'runtime'?: string;
+    /** --- Flatpak 运行底座版本（如 '48'）；省略时优先匹配本机已安装版本并回退 '48' --- */
+    'runtimeVersion'?: string;
+    /** --- Flatpak SDK 名称，默认 org.gnome.Sdk --- */
+    'sdk'?: string;
+    /** --- 额外附加的 finish-args 沙盒权限 --- */
+    'finishArgs'?: string[];
+}
 
 /** --- manifest.json 中可选的桌面打包构建配置 --- */
 export interface INativeBuildConfig {
@@ -19,6 +31,7 @@ export interface INativeBuildConfig {
     'shellVersion'?: string;
     'binaryName'?: string;
     'targets'?: Partial<Record<TPlatform, TFormat[]>>;
+    'flatpak'?: INativeFlatpakConfig;
 }
 
 /** --- manifest.json 中可选的 ClickGo 运行时配置 --- */

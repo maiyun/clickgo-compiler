@@ -15,6 +15,7 @@ import {
     detectLinuxDistro,
     getNsisInstallCommand,
 } from './doctor.js';
+import { packageFlatpak } from './flatpak.js';
 import {
     buildIcnsFromPng,
     buildIcoFromPng,
@@ -546,6 +547,23 @@ async function packageLinux(ctx: IBundleContext, formats: TFormat[]): Promise<st
                 console.warn(`appimagetool unavailable (${reason}); staged AppDir at ${fallbackDir}.`);
                 artifacts.push(fallbackDir);
             }
+        }
+        else if (fmt === 'flatpak') {
+            const flatpakOut = await packageFlatpak({
+                'manifest': ctx.manifest,
+                'slug': ctx.slug,
+                'version': ctx.version,
+                'description': ctx.description,
+                'author': ctx.author,
+                'categories': ctx.categories,
+                'arch': ctx.arch,
+                'binaryBuffer': binBuf,
+                'stagedWebDir': ctx.stagedWebDir,
+                'icon': ctx.icon,
+                'workDir': ctx.workDir,
+                'outDir': ctx.outDir,
+            });
+            artifacts.push(flatpakOut);
         }
     }
     return artifacts;
